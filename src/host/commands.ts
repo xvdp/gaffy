@@ -2,9 +2,7 @@
  * Commands: graph creation (editor, explorer), view, node (webview context menu). `webview/context` commands
  * receive the clicked element's merged `data-vscode-context`: `{ webviewSection, key, webview }`.
  */
-import { docsUrl, stepsMarkdown } from '../core/leansteps';
 import { knownMarkdown } from '../core/leanknown';
-import { sourceTex } from '../core/leantex';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { langOf, noHierarchyHint } from '../core/langs';
@@ -297,26 +295,6 @@ export function registerCommands(ctx: vscode.ExtensionContext, editor: GaffyEdit
     const excludes = (s: Session) => (vscode.workspace.getConfiguration('gaffy', s.document.uri).get<string[]>('exclude') ?? []).map(globMatcher);
     const external = (s: Session) => s.outside();
 
-    /**
-     * Link from a file in `outDir` to a source line: the file's git remote (origin) at its repository's commit with
-     * gaffy.exportWebLinks, else a relative path (`./`, `../`) with `#L<line>`.
-     */
-    const fileLinker = async (outDir: vscode.Uri, files: string[]) => {
-        const webOf = new Map<string, Awaited<ReturnType<typeof gitWeb>>>();
-        if (cfg().get<boolean>('exportWebLinks')) {
-            for (const d of new Set(files.map((f) => path.posix.dirname(vscode.Uri.file(f).path)))) webOf.set(d, await gitWeb(vscode.Uri.file(d).fsPath));
-        }
-        return (file: string, line?: number): string => {
-            const p = vscode.Uri.file(file).path;
-            const w = webOf.get(path.posix.dirname(p));
-            const inRepo = w ? path.posix.relative(w.root, p) : '..';
-            if (w && !inRepo.startsWith('..') && !path.posix.isAbsolute(inRepo)) return blobLink(w.base, w.commit, inRepo, line);
-            const rel0 = path.posix.relative(outDir.path, p);
-            const rel = rel0.startsWith('.') ? rel0 : `./${rel0}`;
-            return line !== undefined ? `${rel}#L${line}` : rel;
-        };
-    };
-
     const exportView = async (s: Session) => {
         const doc = s.doc();
         const style = await editor.styles.get(s.folder);
@@ -418,31 +396,6 @@ export function registerCommands(ctx: vscode.ExtensionContext, editor: GaffyEdit
     }));
     reg('gaffy.node.references', node(async (s, d, k) => {
         if (await openNode(nodeOf(d, k), s, true, besideGraph(s))) await vscode.commands.executeCommand('editor.action.referenceSearch.trigger');
-    }));
-    // Lean: a declaration's tactic steps with the goals after each, as Markdown in .baggy/gaffy/ (core/leansteps.ts)
-    reg('gaffy.node.leanSteps', node(async (s, d, k) => {
-        if (!k.startsWith('lean:')) throw new Error('proof steps: Lean declarations only');
-        const n = nodeOf(d, k);
-        const r = await provider.lean.steps(k, n);
-        const h = await provider.lean.hover(k, n, d.view.lean === 'checked' ? 'checked' : 'written', true, true);
-        const info = await provider.lean.linkInfo(k, n);
-        const outDir = gaffyDir(s.home);
-        const sources = new Map<string, string | undefined>();
-        for (const c of r.data.consts) if (info?.own(c.module) && !sources.has(c.module)) sources.set(c.module, await info.source(c.module));
-        const lineHref = await fileLinker(outDir, [r.at.file, ...[...sources.values()].filter((f): f is string => !!f)]);
-        const md = stepsMarkdown({ name: r.at.name, kind: n?.decl, path: r.at.path, line: r.at.line, doc: r.at.doc, statement: h.code,
-            lineLink: (line) => lineHref(r.at.file, line),
-            constLink: (c) => {
-                if (info?.own(c.module)) { const f = sources.get(c.module); return f ? lineHref(f, c.line || undefined) : undefined; }
-                return c.module ? docsUrl(c.name, c.module) : undefined;
-            },
-            moduleOf: (name) => info?.moduleOf(name) }, r.data);
-        const stem = r.at.name.replace(/[^A-Za-z0-9_.-]+/g, '_').slice(0, 120);
-        const uri = vscode.Uri.joinPath(outDir, `${stem}.steps.md`);
-        await noLinks(s.home, uri);
-        await vscode.workspace.fs.createDirectory(outDir);
-        await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(md));
-        await vscode.commands.executeCommand('markdown.showPreviewToSide', uri).then(undefined, () => vscode.window.showTextDocument(uri));
     }));
     // Lean: known-results report of the view's or the package's theorems (core/leanknown.ts), Markdown in .baggy/gaffy/
     reg('gaffy.leanKnown', async () => {
@@ -575,6 +528,8 @@ export function registerCommands(ctx: vscode.ExtensionContext, editor: GaffyEdit
             // Make Seed in a frozen view: added and unfrozen on the host, in one edit
             case 'seed': if (key && Object.hasOwn(s.doc().graph.nodes, key)) await s.addSeed(key); break;
             // Options > Layout debugging > Decision log: text in an untitled editor beside the view
+            // hover card copy buttons
+            case 'copy': if (typeof m.text === 'string') { await vscode.env.clipboard.writeText(m.text.slice(0, 20000)); vscode.window.setStatusBarMessage('gaffy: copied', 2000); } break;
             case 'openText': {
                 const doc = await vscode.workspace.openTextDocument({ content: String(m.text ?? '').slice(0, 2_000_000), language: 'plaintext' });
                 await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside, preview: true });

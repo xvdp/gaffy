@@ -101,7 +101,7 @@ src/core/             TypeScript, no VS Code API: runs in the host (export), the
   weblinks.ts           git remote -> https web base; file links at a commit (GitHub, GitLab, Bitbucket)
   lean.ts               Lean: .ilean and kernel export parsing, value start, proof status, export script per toolchain
   leantex.ts            Lean source text -> LaTeX, symbol by symbol (hover: LaTeX from source text)
-  leansteps.ts          Lean proof steps (GaffySteps.lean output) -> Markdown with Lean and LaTeX blocks
+  leansteps.ts          Lean proof steps (GaffySteps.lean output): goal states per tactic, changes, Markdown; no menu entry
   leanknown.ts          Lean known-results report: citations (docstrings, REFERENCES.md), classes, Markdown
 src/host/             extension host: Node.js, VS Code API
   extension.ts          activate(): registers the editor and commands, watches saves and renames

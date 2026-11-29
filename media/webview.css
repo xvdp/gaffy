@@ -166,7 +166,7 @@ text { dominant-baseline: central; white-space: pre; }
 .empty { fill: var(--vscode-descriptionForeground); }
 
 /* hover card: VS Code hover widget colors; signature in the editor font, parameters one per line (main.ts cardRender) */
-#hovercard { position: fixed; z-index: 30; display: none; pointer-events: none; max-width: 680px; padding: 4px 8px;
+#hovercard { position: fixed; z-index: 30; display: none; pointer-events: auto; max-width: 680px; padding: 4px 8px;
   background: var(--vscode-editorHoverWidget-background, #252526); color: var(--vscode-editorHoverWidget-foreground, #cccccc);
   border: 1px solid var(--vscode-editorHoverWidget-border, #454545); border-radius: 3px; box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36)); }
 #hovercard .sig { font-family: var(--vscode-editor-font-family, monospace); font-size: var(--vscode-editor-font-size, 13px); white-space: pre;
@@ -238,3 +238,9 @@ body.dbg-open #toolbar .panel { max-height: calc(62vh - 22px - 48px); }
 #dbg .dbgedge:hover { background: var(--vscode-list-hoverBackground); }
 /* marker of a side not fetched yet: dim until a click fetches it */
 .labels .twisty.unknown, .markers .marker.unknown { opacity: 0.45; }
+/* hover copy: Lean or signature text, LaTeX in mathematics mode */
+#hovercard .copybar { float: right; display: flex; gap: 4px; margin: 0 0 2px 8px; }
+#hovercard .copybar button { font-size: 0.8em; padding: 0 6px; cursor: pointer; background: var(--vscode-button-secondaryBackground, #3a3d41);
+  color: var(--vscode-button-secondaryForeground, #ccc); border: 1px solid var(--vscode-editorHoverWidget-border, #454545); border-radius: 3px; }
+#hovercard .copybar button:hover { background: var(--vscode-button-secondaryHoverBackground, #45494e); }
+

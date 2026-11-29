@@ -619,7 +619,7 @@ function render() {
     // hover card in place of a native title: language-server signature, parameters stacked, then tooltip lines
     nodes
         .on('mouseenter.card mousemove.card', (ev: MouseEvent, d) => (onName(ev, d) ? cardShow(ev, d) : cardHide()))
-        .on('mouseleave.card', () => cardHide());
+        .on('mouseleave.card', () => cardHideSoon());
     nodes
         .on('click', (ev: MouseEvent, d) => {
             ev.stopPropagation();
@@ -1063,7 +1063,14 @@ function cardShow(ev: MouseEvent, d: LabelSpan) {
     };
     if (CARD_DELAY) cardTimer = setTimeout(open, CARD_DELAY); else open();
 }
+/** Hides the card unless the pointer moves onto it within 250 ms (its copy buttons). */
+let cardHideTimer: ReturnType<typeof setTimeout> | undefined;
+function cardHideSoon() {
+    clearTimeout(cardHideTimer);
+    cardHideTimer = setTimeout(() => { if (!select<HTMLDivElement, unknown>('#hovercard').node()?.matches(':hover')) cardHide(); }, 250);
+}
 function cardHide() {
+    clearTimeout(cardHideTimer);
     clearTimeout(cardTimer);
     cardTimer = undefined;
     cardNext = undefined;
@@ -1122,12 +1129,23 @@ function signatureLines(code: string, name: string): Run[][] {
 function cardRender() {
     if (!card || !scene) return;
     let el = select<HTMLDivElement, unknown>('#hovercard');
-    if (el.empty()) el = select('body').append('div').attr('id', 'hovercard');
+    if (el.empty()) {
+        el = select('body').append('div').attr('id', 'hovercard');
+        el.on('mouseleave', () => cardHide());
+    }
     el.selectAll('*').remove();
     const code = hoverText.get(card.key);
     const name = scene.graph.nodes[card.key]?.name ?? '';
     const lean = hoverLean.get(card.key);
     el.classed('wide', card.key.startsWith('lean:'));
+    // copy: the text shown (Lean, signature), and the LaTeX in mathematics mode; the host writes the clipboard
+    if (code) {
+        const bar = el.append('div').attr('class', 'copybar');
+        const copy = (label: string, title: string, text: string) => bar.append('button').text(label).attr('title', title)
+            .on('click', (ev: MouseEvent) => { ev.stopPropagation(); api.postMessage({ type: 'copy', text: text.slice(0, 20000) }); });
+        copy('copy', lean ? 'copy the statement as written (Lean)' : 'copy the signature', code);
+        if (lean?.tex && doc?.view.leanMath) copy('copy LaTeX', 'copy the statement as LaTeX', lean.tex.split('\n').join(' \\\\\n'));
+    }
     if (code === '') el.append('div').attr('class', 'sig').text('...');
     else if (code && lean) {
         const math = doc?.view.leanMath;

@@ -295,10 +295,6 @@
         "title": "Layout: explain position"
       },
       {
-        "command": "gaffy.node.leanSteps",
-        "title": "Lean: export proof steps"
-      },
-      {
         "command": "gaffy.leanKnown",
         "title": "Lean: known-results report",
         "category": "gaffy"
@@ -598,11 +594,6 @@
           "group": "1_nav@3"
         },
         {
-          "command": "gaffy.node.leanSteps",
-          "when": "webviewId == 'gaffy.view' && webviewSection == 'node' && lean",
-          "group": "1_nav@9"
-        },
-        {
           "command": "gaffy.node.callHierarchy",
           "when": "webviewId == 'gaffy.view' && webviewSection =~ /^(node)$/",
           "group": "1_nav@4"
@@ -875,10 +866,6 @@
         },
         {
           "command": "gaffy.node.unlock",
-          "when": "false"
-        },
-        {
-          "command": "gaffy.node.leanSteps",
           "when": "false"
         },
         {
