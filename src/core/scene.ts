@@ -33,6 +33,7 @@ export interface Scene {
     hiddenOf: Map<NodeKey, NodeKey[]>;   // hidden callers and  per visible vertex
     rev: Reveal;                         // visible vertices, openers, allowed sides
     hasMore: (k: NodeKey, side: 'up' | 'down') => boolean;   // off-screen neighbors on side
+    unknown: (k: NodeKey, side: 'up' | 'down') => boolean;   // side not fetched yet (one layer at a time)
     hiddenOn: (k: NodeKey, side: 'up' | 'down') => NodeKey[]; // hidden neighbors, cut-call ends on side
     hiddenPath: (k: NodeKey) => NodeKey[];                   // hidden functions on k's path from seeds
     decor: Map<NodeKey, Decor>;          // label affixes: disclosure marker, tag
@@ -153,7 +154,11 @@ export function buildScene(doc: ViewDoc, style: Style, exclude: readonly PathTes
         for (let o = fullRev.opener.get(k); o; o = fullRev.opener.get(o.by)) if (hidden.has(o.by)) out.push(o.by);
         return out;
     };
-    const marked = (k: NodeKey, side: 'up' | 'down') => hasMore(k, side) || hiddenOn(k, side).length > 0;
+    // side not fetched yet (one layer at a time): opening it fetches it (Session.expand, not bound by gaffy.maxNodes)
+    const fetched = (k: NodeKey, side: 'up' | 'down') => { const e = doc.explored?.[k]; return e === 'both' || e === (side === 'up' ? 'in' : 'out'); };
+    // collapsed containers stand for members (fetched per member): no marker of their own
+    const unknown = (k: NodeKey, side: 'up' | 'down') => grows && !vq.nodes.get(k)?.collapsed && opens(rev.allowed.get(k), side) && asked(graph.nodes[k]) && !fetched(k, side);
+    const marked = (k: NodeKey, side: 'up' | 'down') => hasMore(k, side) || hiddenOn(k, side).length > 0 || unknown(k, side);
     const owners = [...vg.nodes.keys()].filter((k) => marked(k, 'down'));
     const nodesX: Record<NodeKey, GNode> = { ...graph.nodes };
     const drawn = withStubs(vg, owners, nodesX);
@@ -290,7 +295,7 @@ export function buildScene(doc: ViewDoc, style: Style, exclude: readonly PathTes
     const drawnSeeds = seedsIn(vq, doc).filter((s) => vg.nodes.has(s));
     const paths = drawnSeeds.length > 1 ? onPaths(vg, new Set(vg.nodes.keys()), drawnSeeds) : new Set<NodeKey>();
     for (const s of drawnSeeds) paths.delete(s);
-    return { graph, vg, drawn, tree, placement, grid, seeds: new Set([...view.seeds, ...seedsIn(vq, doc)]), hiddenOf, decor, rev, hasMore, hiddenOn, hiddenPath, offsets, paths };
+    return { graph, vg, drawn, tree, placement, grid, seeds: new Set([...view.seeds, ...seedsIn(vq, doc)]), hiddenOf, decor, rev, hasMore, unknown, hiddenOn, hiddenPath, offsets, paths };
 }
 
 function fallbackNode(key: NodeKey): GNode {

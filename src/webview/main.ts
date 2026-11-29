@@ -11,7 +11,6 @@ import { select } from 'd3-selection';
 import { curveBasis, line } from 'd3-shape';
 import { zoom, zoomIdentity } from 'd3-zoom';
 import katex from 'katex';
-import { sourceTex } from '../core/leantex';
 import { cellId, cellRC, charRows, EdgePath, Grid, LabelSpan } from '../core/grid';
 import { ancestors, GNode, isContainer, NodeKey, visible } from '../core/model';
 import type { BoxNode } from '../core/boxes';
@@ -188,7 +187,8 @@ window.addEventListener('message', (ev) => {
             hoverText.set(m.key, typeof m.code === 'string' && m.code ? String(m.code).slice(0, 3000) : null);
             // Lean: source text as written; external constants used, hidden from the view
             const names = (x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string').slice(0, 60) : []);
-            if (m.lang === 'lean') hoverLean.set(m.key, { tex: typeof m.tex === 'string' ? m.tex.slice(0, 20000) : undefined, hidden: m.hidden && typeof m.hidden === 'object'
+            const text = (x: unknown, n: number) => (typeof x === 'string' && x ? x.slice(0, n) : undefined);
+            if (m.lang === 'lean') hoverLean.set(m.key, { tex: text(m.tex, 20000), en: text(m.en, 20000), doc: text(m.doc, 2000), hidden: m.hidden && typeof m.hidden === 'object'
                 ? { type: names(m.hidden.type), value: names(m.hidden.value), core: names(m.hidden.core) } : undefined });
         }
         if (card && card.key === m.key) cardRender();
@@ -609,7 +609,7 @@ function render() {
         const base = d.text.slice(dec.pre.length, d.text.length - dec.post.length);
         const t = select(this);
         if (dec.pre) {
-            t.append('tspan').attr('class', markerLive(d.key, 'up') ? 'twisty' : 'twisty off').text(dec.pre)
+            t.append('tspan').attr('class', `${markerLive(d.key, 'up') ? 'twisty' : 'twisty off'}${markerUnknown(d.key, 'up') ? ' unknown' : ''}`).text(dec.pre)
                 .on('click', (ev: MouseEvent) => { ev.stopPropagation(); markerClick(d.key, 'up'); })
                 .append('title').text(markerTitle(d.key, 'up'));
         }
@@ -643,7 +643,7 @@ function render() {
         .attr('class', 'marker')
         .attr('x', (m) => m.col * cw).attr('y', (m) => (m.row + 0.5) * ch)
         .text((m) => m.text)
-        .attr('class', (m) => (markerLive(m.key, m.side) ? 'marker' : 'marker off'))
+        .attr('class', (m) => `${markerLive(m.key, m.side) ? 'marker' : 'marker off'}${markerUnknown(m.key, m.side) ? ' unknown' : ''}`)
         .on('click', (ev: MouseEvent, m) => { ev.stopPropagation(); markerClick(m.key, m.side); })
         .append('title').text((m) => markerTitle(m.key, m.side));
 
@@ -861,6 +861,8 @@ function setSide(k: NodeKey, side: 'up' | 'down', on: boolean, restore = false) 
 const opensHere = (k: NodeKey, side: 'up' | 'down') => doc?.view.arrange === 'grow' && opens(scene?.rev.allowed.get(k), side);
 /** Marker active: opens its side (one layer at a time) or restores hidden neighbors (both layouts). */
 const markerLive = (k: NodeKey, side: 'up' | 'down') => opensHere(k, side) || !!scene?.hiddenOn(k, side).length;
+/** Marker of a side not fetched yet only (no known neighbor off screen): drawn dim; a click fetches and opens it. */
+const markerUnknown = (k: NodeKey, side: 'up' | 'down') => !!scene?.unknown(k, side) && !scene.hasMore(k, side) && !scene.hiddenOn(k, side).length;
 
 /**
  * Marker (`>> `, `└─>>` row) click: opens an allowed side with its removed content (one layer at a time),
@@ -899,6 +901,7 @@ function restoreHidden(k: NodeKey, side: 'up' | 'down') {
 function markerTitle(k: NodeKey, side: 'up' | 'down'): string {
     const who = side === 'up' ? 'callers' : 'calls';
     const n = scene?.hiddenOn(k, side).length ?? 0;
+    if (markerUnknown(k, side)) return `${who} not fetched yet: click to fetch and show them`;
     if (opensHere(k, side)) return `show ${who} hidden calls`;
     if (n) return `${n} hidden or removed ${who}: show`;
     return 'more beyond call depth';
@@ -1028,10 +1031,10 @@ function labelClass(d: LabelSpan): string {
 /** Language-server hover code per vertex (null: none), asked once per session (host `hover`). */
 const hoverText = new Map<NodeKey, string | null>();
 /** Lean hover extras per vertex: external constants used, hidden from the view (type, value). */
-const hoverLean = new Map<NodeKey, { tex?: string; hidden?: { type: string[]; value: string[]; core: string[] } }>();
-let card: { key: NodeKey; d: LabelSpan; x: number; y: number } | undefined;
+const hoverLean = new Map<NodeKey, { tex?: string; en?: string; doc?: string; hidden?: { type: string[]; value: string[]; core: string[] } }>();
+let card: { key: NodeKey; d: LabelSpan; x: number; y: number; top: number } | undefined;
 let cardTimer: ReturnType<typeof setTimeout> | undefined;
-let cardNext: { d: LabelSpan; x: number; y: number } | undefined;   // card waiting for CARD_DELAY
+let cardNext: { d: LabelSpan; x: number; y: number; top: number } | undefined;   // card waiting for CARD_DELAY
 // preview pages (scripts/preview.mjs) show the card at once, so a screenshot taken on load holds it
 const CARD_DELAY = (window as unknown as { gaffyPreview?: boolean }).gaffyPreview ? 0 : 350;
 
@@ -1042,16 +1045,19 @@ function onName(ev: MouseEvent, d: LabelSpan): boolean {
 }
 
 function cardShow(ev: MouseEvent, d: LabelSpan) {
-    if (card?.key === d.key) { card.x = ev.clientX; card.y = ev.clientY; cardPlace(); return; }
-    if (cardNext?.d.key === d.key) { cardNext.x = ev.clientX; cardNext.y = ev.clientY; return; }
+    // the label's rectangle on screen: the card opens below it (above when no room), not over the graph at the pointer
+    const r = ((ev.target as Element | null)?.closest?.('.labels g') as Element | null)?.getBoundingClientRect();
+    const at = r ? { x: r.left, y: r.bottom, top: r.top } : { x: ev.clientX, y: ev.clientY, top: ev.clientY };
+    if (card?.key === d.key) return;
+    if (cardNext?.d.key === d.key) return;
     cardHide();
-    cardNext = { d, x: ev.clientX, y: ev.clientY };
+    cardNext = { d, ...at };
     const open = () => {
         const n = cardNext;
         cardTimer = undefined;
         cardNext = undefined;
         if (!n) return;
-        card = { key: n.d.key, d: n.d, x: n.x, y: n.y };
+        card = { key: n.d.key, d: n.d, x: n.x, y: n.y, top: n.top };
         if (!hoverText.has(n.d.key)) { hoverText.set(n.d.key, ''); api.postMessage({ type: 'hover', key: n.d.key }); }
         cardRender();
     };
@@ -1121,13 +1127,16 @@ function cardRender() {
     const code = hoverText.get(card.key);
     const name = scene.graph.nodes[card.key]?.name ?? '';
     const lean = hoverLean.get(card.key);
+    el.classed('wide', card.key.startsWith('lean:'));
     if (code === '') el.append('div').attr('class', 'sig').text('...');
     else if (code && lean) {
         const math = doc?.view.leanMath;
-        if (math === 'kernel' && lean.tex) mathBlock(el, '', lean.tex, 'LaTeX from the checked statement');
-        else if (math === 'source' || math === 'kernel') {
-            const s = sourceTex(code);
-            mathBlock(el, s.head, s.tex, math === 'kernel' ? 'LaTeX from the source text (the checked statement needs the kernel export)' : 'LaTeX from the source text');
+        if (lean.doc) el.append('div').attr('class', 'leandoc').text(visible(lean.doc));
+        if (math && lean.tex) mathBlock(el, lean.tex, lean.en);
+        else if (math) {
+            el.append('div').attr('class', 'mathnote').text('mathematics needs the kernel export (setting gaffy.leanKernel); as written:');
+            const sig = el.append('div').attr('class', 'sig lean');
+            for (const line of code.split('\n').slice(0, 40)) sig.append('div').text(visible(line) || ' ');
         } else {
             // Lean: lines as written, no signature layout
             const sig = el.append('div').attr('class', 'sig lean');
@@ -1154,17 +1163,33 @@ function cardRender() {
 }
 
 /**
- * Lean statement as typeset mathematics: KaTeX (no `\\href`, `\\url`, `\\html...`: trust off), errors in place
- * of a broken formula; `head` (keyword and name) as text above it, `note` below.
+ * Lean statement as typeset mathematics: KaTeX (no `\\href`, `\\url`, `\\html...`: trust off), one inline formula
+ * per row of the checked statement (rows break further at relations and operators), errors in place; a row still wider
+ * than the card shrinks to 75% at most; the English reading below.
  */
-function mathBlock(el: any, head: string, tex: string, note: string) {
+function mathBlock(el: any, tex: string, en?: string) {
     const box = el.append('div').attr('class', 'sig math');
-    if (head) box.append('div').attr('class', 'mathhead').text(visible(head));
-    const m = box.append('div').attr('class', 'formula');
-    try {
-        katex.render(tex, m.node(), { throwOnError: false, displayMode: true, output: 'html', strict: 'ignore', trust: false, maxSize: 20, maxExpand: 1000 });
-    } catch (e) { m.text(visible(String((e as Error).message))); }
-    box.append('div').attr('class', 'mathnote').text(note);
+    const rows = tex.split('\n').filter((r) => r.trim());
+    rows.forEach((r, i) => {
+        const m = box.append('div').attr('class', i ? 'formula cont' : 'formula');
+        try { katex.render(r, m.node(), { throwOnError: false, displayMode: false, output: 'html', strict: 'ignore', trust: false, maxSize: 20, maxExpand: 1000 }); }
+        catch (e) { m.text(visible(String((e as Error).message))); }
+    });
+    if (en) {
+        const p = box.append('div').attr('class', 'reading');
+        // inline math of the reading: `$...$` spans typeset, words as text
+        en.split(/(\$[^$]*\$)/).forEach((part) => {
+            if (part.startsWith('$') && part.endsWith('$') && part.length > 1) {
+                const sp = p.append('span');
+                try { katex.render(part.slice(1, -1), sp.node(), { throwOnError: false, displayMode: false, output: 'html', strict: 'ignore', trust: false, maxSize: 20, maxExpand: 1000 }); }
+                catch { sp.text(part); }
+            } else if (part) p.append('span').text(visible(part));
+        });
+    }
+    // fit: shrink rows wider than the card, at most to 75%
+    requestAnimationFrame(() => box.selectAll('.formula').each(function (this: HTMLElement) {
+        for (let s = 0.95; s >= 0.75 && this.scrollWidth > this.clientWidth + 1; s -= 0.05) this.style.fontSize = `${s}em`;
+    }));
 }
 
 /** Card below and right of the pointer, kept inside the window. */
@@ -1173,7 +1198,9 @@ function cardPlace() {
     const node = el.node();
     if (!card || !node) return;
     const w = node.offsetWidth, h = node.offsetHeight;
-    const x = Math.min(card.x + 14, window.innerWidth - w - 8), y = card.y + 18 + h > window.innerHeight ? card.y - h - 10 : card.y + 18;
+    const below = window.innerHeight - card.y - 6, above = card.top - 6;
+    const x = Math.min(card.x, window.innerWidth - w - 8);
+    const y = h <= below || below >= above ? card.y + 4 : card.top - h - 4;
     el.style('left', `${Math.max(4, x)}px`).style('top', `${Math.max(4, y)}px`);
 }
 
@@ -1861,10 +1888,8 @@ function toolbar() {
             { label: 'Kernel terms', title: LEAN_USES.kernel, on: v.lean === 'checked', act: () => commit((x) => { x.view.lean = 'checked'; }) },
         ] } as Section, { caption: 'Lean hover', radio: true, items: [
             { label: 'Lean (as written)', title: 'the statement as written in the source', on: !v.leanMath, act: () => commit((x) => { delete x.view.leanMath; }) },
-            { label: 'LaTeX from source text', title: 'the statement as written, each symbol mapped to LaTeX (∀, ℝ, subscripts, exponents); names as written', on: v.leanMath === 'source',
-                act: () => commit((x) => { x.view.leanMath = 'source'; }) },
-            { label: 'LaTeX from checked statement', title: 'the statement the kernel checked, printed with structure (fractions, sums, integrals, implicit arguments left out); kernel export', on: v.leanMath === 'kernel',
-                act: () => commit((x) => { x.view.leanMath = 'kernel'; }) },
+            { label: 'Mathematics (LaTeX)', title: 'the statement the kernel checked, printed as mathematics (fractions, sums, integrals; implicit arguments left out), with an English reading; kernel export',
+                on: !!v.leanMath, act: () => commit((x) => { x.view.leanMath = 'kernel'; }) },
         ] } as Section] : []),
         ...(v.arrange !== 'grow' ? [{ caption: 'Call depth by', radio: true, items: (['shortest', 'longest'] as const).map((r) => ({
             label: r === 'shortest' ? 'Shortest call path' : 'Longest call path',

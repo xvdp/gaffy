@@ -858,3 +858,21 @@ describe('layout decisions (explain.ts)', () => {
         expect(text(run(doc(), ['h18_item_row']).sc, boxed())).not.toBe(text(run(doc()).sc, boxed()));
     });
 });
+
+describe('sides not fetched yet', () => {
+    it('one layer at a time: a drawn function whose calls side was never asked gets a marker; asked and empty: none', () => {
+        const N = (key: string, kind: GNode['kind'], parent: string | null): GNode => ({ key, kind, name: key.split(/[#./]/).pop()!, qual: key.split('#')[1] ?? '', module: 'moo', parent, path: 'moo.py' });
+        const d = parseDoc(JSON.stringify({ gaffy: 1, name: 'u', view: { seeds: ['py:moo.py#magoo'], arrange: 'grow', direction: 'out' } }), 'u');
+        d.graph.nodes = Object.fromEntries([N('py:moo.py', 'module', null), N('py:moo.py#magoo', 'function', 'py:moo.py'), N('py:moo.py#doo', 'function', 'py:moo.py')].map((x) => [x.key, x]));
+        d.graph.edges = [{ from: 'py:moo.py#magoo', to: 'py:moo.py#doo', line: 1 }];
+        d.view.open = { 'py:moo.py#magoo': 'down' };
+        d.explored = { 'py:moo.py#magoo': 'out' };
+        const sc = buildScene(d, flat());
+        expect(sc.unknown('py:moo.py#doo', 'down')).toBe(true);
+        expect(sc.placement.markers?.some((m) => m.key === 'py:moo.py#doo' && m.side === 'down')).toBe(true);
+        d.explored = { 'py:moo.py#magoo': 'out', 'py:moo.py#doo': 'out' };
+        const after = buildScene(d, flat());
+        expect(after.unknown('py:moo.py#doo', 'down')).toBe(false);
+        expect(after.placement.markers?.some((m) => m.key === 'py:moo.py#doo') ?? false).toBe(false);
+    });
+});

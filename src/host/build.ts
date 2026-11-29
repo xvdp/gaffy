@@ -54,14 +54,15 @@ export interface Extension {
 export async function extendGraph(
     p: LspProvider, doc: ViewDoc, queries: Pair[],
     opts: { cache?: CallCache; mode: BuildMode; token?: vscode.CancellationToken;
-        progress?: (p: BuildProgress) => void; maxNodes?: number; doubted?: Map<string, number> },
+        progress?: (p: BuildProgress) => void; maxNodes?: number; doubted?: Map<string, number>; external?: boolean },
 ): Promise<Extension> {
     const nodes: Record<NodeKey, GNode> = { ...doc.graph.nodes };
     let edges = doc.graph.edges.slice();
     const explored: Record<NodeKey, Direction> = { ...(doc.explored ?? {}) };
     const stats: BuildProgress = { level: 1, depth: 1, definitions: 0, requests: 0, cached: 0 };
     const mark = (k: NodeKey, d: Dir) => { const q = explored[k]; explored[k] = !q || q === d ? d : 'both'; };
-    const defs = () => Object.values(nodes).filter((n) => !isContainer(n)).length;
+    // `maxNodes` counts the definitions the view draws: external ones only while the view shows external code
+    const defs = () => Object.values(nodes).filter((n) => !isContainer(n) && (opts.external !== false || !n.external)).length;
     let asked = 0;
     const unresolved: Pair[] = [];
     const partial: Pair[] = [];

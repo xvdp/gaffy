@@ -125,8 +125,10 @@ src/webview/main.ts   webview: D3 rendering, interaction, toolbar and options
 src/webview/dbgpanel.ts  layout debugging panel: Rules, Actions (running log), Calls (how each call line is drawn)
 test/                 vitest tests, fixtures, golden text renders
 lean/v4.35/            per Lean version (kept per version; newest older one for a newer toolchain); lean-toolchain pins the editor check:
-                         GaffyDeps.lean kernel export with statements as LaTeX (GaffyTex), GaffySteps.lean tactic steps of one
-                         declaration, GaffyKnown.lean library search of statements without the project's modules
+                         GaffyDeps.lean kernel export (uses, axioms, statements as LaTeX rows and English), GaffySteps.lean
+                         tactic steps of one declaration (goals as LaTeX, constants named), GaffyKnown.lean library search of
+                         statements without the project's modules; GaffyTex.lean LaTeX and English printer, inserted by
+                         host/lean.ts `assemble` at the line `-- gaffy: GaffyTex.lean` of the first two
 scripts/preview.mjs   browser preview of the webview with fixtures and simulated steps (GAFFY_PREVIEW_FILE=<view> for any view file; steps=…, trace=1)
 scripts/heuristics.ts the layout heuristics as a graph: writes docs/heuristics.md and docs/heuristics.gaffy (`npm run heuristics`)
 scripts/ordering.ts   every function that changes what is shown or where: writes docs/ordering.md (`npm run heuristics`)
@@ -213,7 +215,7 @@ Trace reader: `tools/gaffy-trace.mjs` prints control, zero-width and bidirection
 | setting | default | effect |
 |---|---|---|
 | `gaffy.depth` | 3 | one layer at a time: levels prefetched in the background; full: the starting call depths |
-| `gaffy.maxNodes` | 400 | definitions fetched per build |
+| `gaffy.maxNodes` | 400 | bound on automatic fetching (background prefetch, call depths, paths), counted over drawn definitions; a side opened and the next side of each drawn definition are always fetched (dim marker: side not fetched yet) |
 | `gaffy.openCallHierarchy` | true | also open VS Code's Call Hierarchy, in the References view, when creating a view |
 | `gaffy.saveViews` | false | Autosave Graphs: new views written to `.baggy/gaffy/`, saved after each change. Off: closing an unsaved view discards it (hot exit keeps it across window reloads) |
 | `gaffy.trace` | false | view change log, undo and redo included, in `.baggy/gaffy/trace/<view>.jsonl`: event, target, grid cell, acting functions, changed fields, moved labels and boxes; trusted workspaces only. Reader: `node tools/gaffy-trace.mjs <file>` (this repository) |

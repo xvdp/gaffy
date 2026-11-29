@@ -191,8 +191,10 @@ export interface KernelData {
     byName: Map<string, number>;
     axioms: string[];
     docs: Map<string, string>;
-    /** Statement as LaTeX (GaffyTex in the export script), by user name. */
+    /** Statement as LaTeX rows, newline-separated (GaffyTex.lean), by user name. */
     tex: Map<string, string>;
+    /** Statement read as English (GaffyTex.lean), by user name. */
+    en: Map<string, string>;
 }
 
 /** Parses a kernel export (format 1). Throws on another format or a malformed file. */
@@ -227,11 +229,14 @@ export function parseKernel(text: string): KernelData {
         if (name && typeof r[1] === 'string') docs.set(userName(name), r[1]);
     }
     const tex = new Map<string, string>();
+    const en = new Map<string, string>();
     for (const r of Array.isArray(j.tex) ? j.tex : []) {
         const name = Array.isArray(r) ? nameOf(r[0]) : undefined;
-        if (name && typeof r[1] === 'string') tex.set(userName(name), r[1].slice(0, 20000));
+        if (!name) continue;
+        if (typeof r[1] === 'string') tex.set(userName(name), r[1].slice(0, 20000));
+        if (typeof r[2] === 'string') en.set(userName(name), r[2].slice(0, 20000));
     }
-    return { lean: typeof j.lean === 'string' ? j.lean : '', names, consts, decls, byName, axioms, docs, tex };
+    return { lean: typeof j.lean === 'string' ? j.lean : '', names, consts, decls, byName, axioms, docs, tex, en };
 }
 
 /** Axiom names of a bit set. */

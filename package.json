@@ -55,7 +55,7 @@
           "type": "integer",
           "default": 400,
           "minimum": 10,
-          "description": "Upper bound on definitions fetched per view build."
+          "description": "Bound on automatic fetching per view (background prefetch, call depths, paths between seeds), counted over drawn definitions. Opening a side, and the next side of each drawn definition, are always fetched."
         },
         "gaffy.includeExternal": {
           "type": "boolean",

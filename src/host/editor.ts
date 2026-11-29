@@ -222,13 +222,17 @@ export class Session {
         };
     }
 
-    /** Asks pairs, merges answers into the document; writes on change only. */
+    /**
+     * Asks pairs, merges answers into the document; writes on change only. `capped`: bound by gaffy.maxNodes
+     * (background prefetch, call depths, paths); off for what the screen needs (a side opened, the next side of
+     * every drawn definition), so one layer up or down stays reachable.
+     */
     private async ask(qs: Pair[], mode: BuildMode, label: string,
-        show: (t: string) => void, token?: vscode.CancellationToken): Promise<Extension | undefined> {
+        show: (t: string) => void, token?: vscode.CancellationToken, capped = true): Promise<Extension | undefined> {
         if (!qs.length) return undefined;
         const o = this.opts();
         await o.cache.ready();
-        const r = await viewScope.run({ external: o.external, lean: this.doc().view.lean ?? 'written' }, () => extendGraph(this.host.provider, this.doc(), qs, { ...o, mode, token, doubted: this.doubted,
+        const r = await viewScope.run({ external: o.external, lean: this.doc().view.lean ?? 'written' }, () => extendGraph(this.host.provider, this.doc(), qs, { ...o, maxNodes: capped ? o.maxNodes : undefined, mode, token, doubted: this.doubted,
             progress: (q) => show(`${label} · ${q.definitions} definitions · ${q.requests} language-server requests · ${q.cached} cached`) }));
         // frozen meanwhile (Ctrl+Z past Unfreeze): answers dropped
         if (this.fixed) return undefined;
@@ -267,8 +271,8 @@ export class Session {
         if (r.capped && !this.warned.has('maxNodes')) {
             this.warned.add('maxNodes');
             const max = this.opts().maxNodes;
-            void vscode.window.showWarningMessage(plain(`gaffy: ${this.name}: the view holds ${max} definitions (gaffy.maxNodes); `
-                + `${r.capped} calls lists were not asked, so some sides open empty.`), 'Open Setting')
+            void vscode.window.showWarningMessage(plain(`gaffy: ${this.name}: the view holds ${max} drawn definitions (gaffy.maxNodes); `
+                + `background prefetch stopped (${r.capped} calls lists). Sides on screen still fetch when opened (dim markers).`), 'Open Setting')
                 .then((pick) => pick && vscode.commands.executeCommand('workbench.action.openSettings', 'gaffy.maxNodes'));
         }
     }
@@ -322,7 +326,7 @@ export class Session {
             const rounds = this.doc().view.arrange === 'grow' ? 8 : 64;
             for (let i = 0; i < rounds && !bg.token.isCancellationRequested; i++) {
                 const qs = this.unaskedPairs(this.doc(), frontierOf(this.doc(), this.opts().exclude, this.opts().outside));
-                if (!qs.length || !(await this.ask(qs, 'cached', 'checking neighbors', show, bg.token))?.asked) break;
+                if (!qs.length || !(await this.ask(qs, 'cached', 'checking neighbors', show, bg.token, false))?.asked) break;
             }
         } finally { bg.end(); }
     }
@@ -472,7 +476,7 @@ export class Session {
         if (this.fixed) return Promise.resolve();
         return this.urgent(async () => {
             await this.progress(async (show, token) => {
-                await this.ask([{ key, dir }], 'cached', 'opening', show, token);
+                await this.ask([{ key, dir }], 'cached', 'opening', show, token, false);
                 await this.neighbors(show, token);
             });
             this.settle();

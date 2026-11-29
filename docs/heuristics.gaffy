@@ -187,7 +187,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 1220,
+    "line": 1247,
     "detail": "code"
    },
    "ts:src/webview/main.ts#topUnits": {
@@ -198,7 +198,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 1211,
+    "line": 1238,
     "detail": "code"
    },
    "ts:src/webview/main.ts#settleDrop": {
@@ -209,7 +209,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 1321,
+    "line": 1348,
     "detail": "code"
    },
    "ts:src/webview/main.ts#runCmd": {
@@ -220,7 +220,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 1390,
+    "line": 1417,
     "detail": "code"
    },
    "ts:src/core/scene.ts#buildScene": {
@@ -231,7 +231,7 @@
     "module": "src/core/scene",
     "parent": "ts:src/core/scene.ts",
     "path": "src/core/scene.ts",
-    "line": 120,
+    "line": 121,
     "detail": "code"
    },
    "ts:src/core/scene.ts#sortKeyOf": {
@@ -242,7 +242,7 @@
     "module": "src/core/scene",
     "parent": "ts:src/core/scene.ts",
     "path": "src/core/scene.ts",
-    "line": 87,
+    "line": 88,
     "detail": "code"
    },
    "ts:src/core/scene.ts#revealView": {
@@ -253,7 +253,7 @@
     "module": "src/core/scene",
     "parent": "ts:src/core/scene.ts",
     "path": "src/core/scene.ts",
-    "line": 389,
+    "line": 394,
     "detail": "code"
    },
    "ts:src/core/reveal.ts#reveal": {
@@ -397,7 +397,7 @@
     "parent": "ts:src/core/scene.ts",
     "path": "docs/heuristics.md",
     "line": 92,
-    "detail": "Sort key: code src/core/scene.ts:89"
+    "detail": "Sort key: code src/core/scene.ts:90"
    },
    "ts:src/core/scene.ts#h05_marker_row_first": {
     "key": "ts:src/core/scene.ts#h05_marker_row_first",
@@ -408,7 +408,7 @@
     "parent": "ts:src/core/scene.ts",
     "path": "docs/heuristics.md",
     "line": 98,
-    "detail": "Marker row first: code src/core/scene.ts:212"
+    "detail": "Marker row first: code src/core/scene.ts:217"
    },
    "ts:src/core/layout.ts#h06_root_order": {
     "key": "ts:src/core/layout.ts#h06_root_order",
@@ -782,7 +782,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 389,
-    "detail": "Keep an unmoved function still: code src/webview/main.ts:1263"
+    "detail": "Keep an unmoved function still: code src/webview/main.ts:1290"
    },
    "ts:src/webview/main.ts#h32_multi_unit_drag": {
     "key": "ts:src/webview/main.ts#h32_multi_unit_drag",
@@ -793,7 +793,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 397,
-    "detail": "Multi-unit drag: code src/webview/main.ts:1214"
+    "detail": "Multi-unit drag: code src/webview/main.ts:1241"
    },
    "ts:src/webview/main.ts#h33_drop_repulsion": {
     "key": "ts:src/webview/main.ts#h33_drop_repulsion",
@@ -804,7 +804,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 403,
-    "detail": "Drop search: code src/webview/main.ts:1336"
+    "detail": "Drop search: code src/webview/main.ts:1363"
    },
    "ts:src/webview/main.ts#h34_offset_handover": {
     "key": "ts:src/webview/main.ts#h34_offset_handover",
@@ -843,42 +843,42 @@
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/scene.ts#sortKeyOf",
-    "line": 211
+    "line": 216
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/scene.ts#revealView",
-    "line": 130
+    "line": 131
    },
    {
     "from": "ts:src/core/scene.ts#revealView",
     "to": "ts:src/core/reveal.ts#reveal",
-    "line": 401
+    "line": 406
    },
    {
     "from": "ts:src/core/scene.ts#revealView",
     "to": "ts:src/core/reveal.ts#revealDepth",
-    "line": 397
+    "line": 402
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/boxes.ts#boxTree",
-    "line": 171
+    "line": 176
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/place.ts#place",
-    "line": 201
+    "line": 206
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/settle.ts#settleMoved",
-    "line": 274
+    "line": 279
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/grid.ts#buildGrid",
-    "line": 288
+    "line": 293
    },
    {
     "from": "ts:src/core/place.ts#place",
@@ -908,22 +908,22 @@
    {
     "from": "ts:src/webview/main.ts#dragUnit",
     "to": "ts:src/webview/main.ts#topUnits",
-    "line": 1231
+    "line": 1258
    },
    {
     "from": "ts:src/webview/main.ts#dragUnit",
     "to": "ts:src/webview/main.ts#settleDrop",
-    "line": 1264
+    "line": 1291
    },
    {
     "from": "ts:src/webview/main.ts#dragUnit",
     "to": "ts:src/webview/main.ts#anchorAt",
-    "line": 1263
+    "line": 1290
    },
    {
     "from": "ts:src/webview/main.ts#runCmd",
     "to": "ts:src/webview/main.ts#anchorAt",
-    "line": 1531
+    "line": 1558
    },
    {
     "from": "ts:src/core/reveal.ts#reveal",
@@ -943,12 +943,12 @@
    {
     "from": "ts:src/core/scene.ts#sortKeyOf",
     "to": "ts:src/core/scene.ts#h04_sort_key",
-    "line": 88
+    "line": 89
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/scene.ts#h05_marker_row_first",
-    "line": 211
+    "line": 216
    },
    {
     "from": "ts:src/core/layout.ts#layout",
@@ -1128,22 +1128,22 @@
    {
     "from": "ts:src/webview/main.ts#dragUnit",
     "to": "ts:src/webview/main.ts#h31_still_anchor",
-    "line": 1262
+    "line": 1289
    },
    {
     "from": "ts:src/webview/main.ts#runCmd",
     "to": "ts:src/webview/main.ts#h31_still_anchor",
-    "line": 1530
+    "line": 1557
    },
    {
     "from": "ts:src/webview/main.ts#topUnits",
     "to": "ts:src/webview/main.ts#h32_multi_unit_drag",
-    "line": 1213
+    "line": 1240
    },
    {
     "from": "ts:src/webview/main.ts#settleDrop",
     "to": "ts:src/webview/main.ts#h33_drop_repulsion",
-    "line": 1335
+    "line": 1362
    },
    {
     "from": "ts:src/webview/main.ts#afterRender",

@@ -394,7 +394,7 @@ export class LeanProvider {
      * lines. `hidden`: with external code left out, the external constants it uses by part (`mode`: as the view's uses).
      */
     async hover(key: NodeKey, n: GNode | undefined, mode: 'checked' | 'written', external: boolean, standard: boolean):
-        Promise<{ code?: string; tex?: string; hidden?: { type: string[]; value: string[]; core: string[] } }> {
+        Promise<{ code?: string; tex?: string; en?: string; doc?: string; hidden?: { type: string[]; value: string[]; core: string[] } }> {
         const at = await this.locate(key, n);
         if (!at) return {};
         const m = await this.ilean(at.pkg, at.module);
@@ -414,8 +414,8 @@ export class LeanProvider {
             if (end && text !== head) text[text.length - 1] = text[text.length - 1].slice(0, end.col);
             code = text.join('\n').trimEnd().slice(0, 3000) || undefined;
         }
-        const tex = at.pkg.kernel?.tex.get(at.name);
-        if (external && standard) return { code, tex };
+        const tex = at.pkg.kernel?.tex.get(at.name), en = at.pkg.kernel?.en.get(at.name), doc = at.pkg.kernel?.docs.get(at.name);
+        if (external && standard) return { code, tex, en, doc };
         // constants the view leaves out: Lake dependencies by part (external code off), Lean core (standard library off)
         const hidden = { type: [] as string[], value: [] as string[], core: [] as string[] };
         const k = at.pkg.kernel;
@@ -438,7 +438,7 @@ export class LeanProvider {
                 add(u.target, u.module, partAt(start, u.line, u.col));
             }
         }
-        return { code, tex, hidden: hidden.type.length || hidden.value.length || hidden.core.length ? hidden : undefined };
+        return { code, tex, en, doc, hidden: hidden.type.length || hidden.value.length || hidden.core.length ? hidden : undefined };
     }
 
     /** Uses of a declaration: checked (kernel export) when the view asks and the export is ready, else written. */
@@ -577,9 +577,24 @@ export class LeanProvider {
 
     private scriptsDir(): string | undefined { return this.extensionPath && path.join(this.extensionPath, 'lean'); }
 
+    /**
+     * Script ready to run: its line `-- gaffy: GaffyTex.lean` replaced by that file of the same folder (imports
+     * dropped), written once per content to the system temporary folder; path of the result.
+     */
+    private async assemble(script: string): Promise<string> {
+        const text = await fs.readFile(script, 'utf8');
+        const marker = /^-- gaffy: GaffyTex\.lean[ \t]*$/m;
+        if (!marker.test(text)) return script;
+        const tex = (await fs.readFile(path.join(path.dirname(script), 'GaffyTex.lean'), 'utf8')).replace(/^import .*$/gm, '');
+        const full = text.replace(marker, () => tex);
+        const out = path.join(os.tmpdir(), `gaffy-${path.basename(script, '.lean')}-${createHash('sha256').update(full).digest('hex').slice(0, 16)}.lean`);
+        if (!(await exists(out))) await fs.writeFile(out, full);
+        return out;
+    }
+
     private async fingerprint(pkg: Pkg, script: string): Promise<string> {
         const h = createHash('sha256');
-        h.update(pkg.toolchain).update('\u0000').update(await fs.readFile(script).catch(() => Buffer.alloc(0)));
+        h.update(pkg.toolchain).update('\u0000').update(await fs.readFile(await this.assemble(script).catch(() => script)).catch(() => Buffer.alloc(0)));
         for (const m of [...pkg.own].sort()) {
             const f = path.join(pkg.build, m.split('.').join(path.sep) + '.olean');
             const s = await fs.stat(f).catch(() => undefined);
@@ -655,7 +670,7 @@ export class LeanProvider {
      * Tactic steps of a declaration: its file checked again in memory by lean/v<x.y>/GaffySteps.lean (trusted
      * workspace), goals before and after each step. Seconds to minutes: the imports load, the whole file is checked.
      */
-    async steps(key: NodeKey, n: GNode | undefined): Promise<{ data: StepsData; at: { name: string; module: string; path: string; line?: number } }> {
+    async steps(key: NodeKey, n: GNode | undefined): Promise<{ data: StepsData; at: { name: string; module: string; path: string; file: string; line?: number; doc?: string } }> {
         const at = await this.locate(key, n);
         if (!at) throw new Error('not a Lean declaration of a package');
         if (!vscode.workspace.isTrusted) throw new Error('proof steps need a trusted workspace (lake runs the package configuration)');
@@ -671,10 +686,10 @@ export class LeanProvider {
         if (!validModule(at.module)) throw new Error(`module name ${at.module}`);
         const { opts, args } = await this.leanOptions(at.pkg);
         const tmp = path.join(os.tmpdir(), `gaffy-steps-${process.pid}-${Date.now()}.json`);
-        const script = path.join(dir, pick.dir, 'GaffySteps.lean');
+        const script = await this.assemble(path.join(dir, pick.dir, 'GaffySteps.lean'));
         await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, cancellable: true,
             title: `gaffy: proof steps of ${at.name}` }, (progress, token) => new Promise<void>((resolve, reject) => {
-            const child = spawn(lake, ['env', 'lean', ...args, '--run', script, tmp, file, at.module, String(d.range[0] + 1), String(d.range[2] + 1), ...opts],
+            const child = spawn(lake, ['env', 'lean', ...args, '--run', script, tmp, file, at.module, at.name, String(d.range[0] + 1), String(d.range[2] + 1), ...opts],
                 { cwd: at.pkg.root, stdio: ['ignore', 'ignore', 'pipe'] });
             let err = '';
             child.stderr.on('data', (b: Buffer) => {
@@ -688,7 +703,8 @@ export class LeanProvider {
                 : `step export failed (exit ${code}): ${err.trim().split('\n').slice(-3).join(' | ').slice(0, 400)}`))));
         }));
         try {
-            return { data: parseSteps(await fs.readFile(tmp, 'utf8')), at: { name: at.name, module: at.module, path: this.rel(at.pkg, file).rel, line: d.sel[0] } };
+            return { data: parseSteps(await fs.readFile(tmp, 'utf8')),
+                at: { name: at.name, module: at.module, path: this.rel(at.pkg, file).rel, file, line: d.sel[0], doc: at.pkg.kernel?.docs.get(at.name) } };
         } finally { await fs.rm(tmp, { force: true }).catch(() => undefined); }
     }
 
@@ -772,6 +788,21 @@ export class LeanProvider {
         return { rows, seconds: (Date.now() - t0) / 1000 };
     }
 
+    /**
+     * Link targets of a key's package: a constant's source file (own modules) or documentation module (dependencies,
+     * core); undefined outside a package.
+     */
+    async linkInfo(key: NodeKey, n: GNode | undefined): Promise<{ own: (module: string) => boolean; source: (module: string) => Promise<string | undefined>; moduleOf: (name: string) => string | undefined } | undefined> {
+        const at = await this.locate(key, n);
+        if (!at) return undefined;
+        const k = at.pkg.kernel;
+        return {
+            own: (m) => at.pkg.own.has(m),
+            source: (m) => this.sourceOf(at.pkg, m),
+            moduleOf: (name) => (k ? k.consts.get(k.byName.get(name) ?? -1)?.module : undefined),
+        };
+    }
+
     private async lake(): Promise<string | undefined> {
         for (const d of (process.env.PATH ?? '').split(path.delimiter)) {
             if (!d || !path.isAbsolute(d)) continue;
@@ -790,10 +821,11 @@ export class LeanProvider {
         await fs.mkdir(path.dirname(cache.fsPath), { recursive: true });
         const tmp = `${cache.fsPath}.${process.pid}.tmp`;
         const name = path.basename(pkg.root);
+        const runnable = await this.assemble(script);
         await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, cancellable: true,
             title: `gaffy: Lean kernel dependencies of ${name} (${mods.length} modules)` }, (progress, token) => new Promise<void>((resolve) => {
             const t0 = Date.now();
-            const child = spawn(lake, ['env', 'lean', '--run', script, tmp, ...mods], { cwd: pkg.root, stdio: ['ignore', 'ignore', 'pipe'] });
+            const child = spawn(lake, ['env', 'lean', '--run', runnable, tmp, ...mods], { cwd: pkg.root, stdio: ['ignore', 'ignore', 'pipe'] });
             let err = '';
             child.stderr.on('data', (b: Buffer) => {
                 err = (err + b.toString()).slice(-4000);

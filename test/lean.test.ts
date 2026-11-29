@@ -3,7 +3,7 @@
 import katex from 'katex';
 import { describe, expect, it } from 'vitest';
 import { sourceTex } from '../src/core/leantex';
-import { goalTex, parseSteps, stepList, stepsMarkdown } from '../src/core/leansteps';
+import { docsUrl, goalChange, goalMath, parseSteps, rowsMath, stepList, stepsMarkdown } from '../src/core/leansteps';
 import { classOf, docCitations, knownMarkdown, referencesByModule } from '../src/core/leanknown';
 import { toText } from '../src/core/grid';
 import { nodeLabel } from '../src/core/labels';
@@ -201,27 +201,39 @@ describe('LaTeX from source text', () => {
 });
 
 describe('proof steps', () => {
-    const STEPS = JSON.stringify({ gaffy: 'lean-steps', format: 1, file: 'src/Moo/Zoinks.lean', module: 'Moo.Zoinks', messages: [], steps: [
-        { line: 5, col: 25, endLine: 5, endCol: 27, tactic: 'by', before: ['n : ℕ\n⊢ shoo n = doo n'], after: [] },
-        { line: 6, col: 2, endLine: 6, endCol: 15, tactic: 'rw [scoobie]', before: ['n : ℕ\n⊢ shoo n = doo n'], after: ['inst✝ : Fact (1 < 2)\nn : ℕ\n⊢ doo n = doo n'] },
-        { line: 6, col: 14, endLine: 6, endCol: 15, tactic: ']', before: ['n : ℕ\n⊢ doo n = doo n'], after: [] },
-        { line: 7, col: 2, endLine: 7, endCol: 6, tactic: 'simp', before: ['n : ℕ\n⊢ doo n = doo n'], after: [] },
-    ] });
-    it('starting goal from `by`, punctuation steps dropped, Markdown with Lean and LaTeX blocks that render', () => {
+    const G = (target: string, hyps = ['n : \\mathbb{N}']) => ({ text: `n : ℕ\n⊢ ${target}`, hyps, target });
+    const STEPS = JSON.stringify({ gaffy: 'lean-steps', format: 2, file: 'src/Moo/Zoinks.lean', module: 'Moo.Zoinks', messages: [],
+        statement: { tex: '\\forall n : \\mathbb{N},\n\\operatorname{shoo}(n) = \\operatorname{doo}(n)', en: 'For every natural number $n$, $\\operatorname{shoo}(n) = \\operatorname{doo}(n)$.' },
+        steps: [
+            { line: 5, col: 25, endLine: 5, endCol: 27, tactic: 'by', before: [G('\\operatorname{shoo}(n) = \\operatorname{doo}(n)')], after: [] },
+            { line: 6, col: 2, endLine: 6, endCol: 15, tactic: 'rw [scoobie]', before: [G('a')], after: [G('\\operatorname{doo}(n) = \\operatorname{doo}(n)')] },
+            { line: 6, col: 14, endLine: 6, endCol: 15, tactic: ']', before: [G('b')], after: [] },
+            { line: 7, col: 2, endLine: 7, endCol: 6, tactic: 'simp', before: [G('c')], after: [] },
+        ],
+        consts: [{ name: 'Moo.doo', kind: 'def', module: 'Moo.Base', line: 3, doc: 'The doo of n.', tex: '\\mathbb{N} \\to \\mathbb{N}', en: '' },
+            { name: 'Real.exp', kind: 'def', module: 'Mathlib.Analysis.SpecialFunctions.Exp', line: 0, doc: 'The real exponential.', tex: '\\mathbb{R} \\to \\mathbb{R}', en: '' }] });
+    it('starting goal from `by`, punctuation steps dropped; statement, reading, links, definitions, notation; formulas render', () => {
         const d = parseSteps(STEPS);
         const l = stepList(d);
-        expect(l.start).toEqual(['n : ℕ\n⊢ shoo n = doo n']);
         expect(l.steps.map((s) => s.tactic)).toEqual(['rw [scoobie]', 'simp']);
-        const md = stepsMarkdown({ name: 'Zoinks.magoo', kind: 'theorem', path: 'src/Moo/Zoinks.lean', line: 4, statement: 'theorem Zoinks.magoo (n : ℕ) : shoo n = doo n' }, d);
-        expect(md).toContain('## Step 1: line 6');
+        const md = stepsMarkdown({ name: 'Zoinks.magoo', kind: 'theorem', path: 'src/Moo/Zoinks.lean', line: 4, doc: 'Shoo is doo.',
+            lineLink: (n) => `../src/Moo/Zoinks.lean#L${n}`, constLink: (c) => (c.module.startsWith('Moo') ? `../src/Moo/Base.lean#L${c.line}` : docsUrl(c.name, c.module)),
+            moduleOf: (n) => (n === 'Nat' ? 'Init.Prelude' : undefined) }, d);
+        expect(md).toContain('[src/Moo/Zoinks.lean:5](../src/Moo/Zoinks.lean#L5)');
+        expect(md).toContain('> Shoo is doo.');
+        expect(md).toContain('Reading: For every natural number');
+        expect(md).toContain('### Step 1: `rw [scoobie]`, [line 6](../src/Moo/Zoinks.lean#L6)');
         expect(md).toContain('Goals after: none (this branch is proved).');
-        const g = goalTex('inst✝ : Fact (1 < 2)\nn : ℕ\nx✝³ : ℤˣ\n⊢ doo n = doo n');
-        expect(g).not.toContain('Fact');
-        expect(g).toContain('\\vdash');
-        for (const b of [...md.matchAll(/\$\$\n([\s\S]*?)\n\$\$/g)].map((m) => m[1]).concat([g.slice(3, -3)])) {
+        expect(md).toContain('[`Real.exp`](https://leanprover-community.github.io/mathlib4_docs/Mathlib/Analysis/SpecialFunctions/Exp.html#Real.exp)');
+        expect(md).toContain('[`Nat`](https://leanprover-community.github.io/mathlib4_docs/Init/Prelude.html#Nat)');
+        expect(md).not.toContain('```lean');
+        expect(stepsMarkdown({ name: 'x', path: 'p', statement: 'theorem x : True' }, d, true)).toContain('```lean');
+        for (const b of [...md.matchAll(/\$\$\n([\s\S]*?)\n\$\$/g)].map((m) => m[1])) {
             expect(() => katex.renderToString(b, { throwOnError: true, strict: 'ignore' })).not.toThrow();
         }
-        expect(() => parseSteps('{"gaffy": "lean-steps", "format": 2}')).toThrow();
+        expect(rowsMath('a\nb')).toContain('\\quad b');
+        expect(goalMath(G('x', ['h : x'])).includes('\\vdash x')).toBe(true);
+        expect(() => parseSteps('{"gaffy": "lean-steps", "format": 1}')).toThrow();
     });
 });
 
