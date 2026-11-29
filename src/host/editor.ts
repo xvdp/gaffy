@@ -34,16 +34,17 @@ export interface Opening { id: string; built: boolean; panels: number }
 /**
  * Options values stored in the view (Options menu: edge style, curve, parent rule, grouping, tight groups,
  * external code, standard library) where absent: `style` (style.json, gaffy.style) and settings give the defaults.
- * Lean seeds: external code on (Mathlib: what a proof rests on); standard library (Lean core) by the setting.
+ * Lean seeds: no grouping by namespace, vector spline lines.
  */
 export function localOptions(doc: ViewDoc, style: Style, cfg: vscode.WorkspaceConfiguration): void {
     const v = doc.view;
-    v.edges ??= style.edges.mode;
-    v.curve ??= style.edges.curve;
+    const lean = v.seeds.some((k) => k.startsWith('lean:') || /\.lean(#|:\d|$)/.test(k));
+    v.edges ??= lean ? 'vector' : style.edges.mode;
+    v.curve ??= lean ? 'spline' : style.edges.curve;
     v.parentRule ??= style.grid.parentRule;
-    v.boxes ??= style.boxes.enabled;
+    v.boxes ??= lean ? false : style.boxes.enabled;
     v.tight ??= style.boxes.tight;
-    v.external ??= v.seeds.some((k) => k.startsWith('lean:') || /\.lean(#|:\d|$)/.test(k)) || (cfg.get<boolean>('includeExternal') ?? false);
+    v.external ??= cfg.get<boolean>('includeExternal') ?? false;
     v.stdlib ??= cfg.get<boolean>('includeStandardLibrary') ?? false;
 }
 
@@ -682,6 +683,7 @@ export class GaffyEditor implements vscode.CustomTextEditorProvider {
         const nonce = randomBytes(18).toString('base64url');
         const js = webview.asWebviewUri(vscode.Uri.joinPath(dist, 'webview.js'));
         const css = webview.asWebviewUri(vscode.Uri.joinPath(media, 'webview.css'));
+        const katexCss = webview.asWebviewUri(vscode.Uri.joinPath(dist, 'katex', 'katex.min.css'));
         const csp = [
             "default-src 'none'",
             `style-src ${webview.cspSource} 'unsafe-inline'`,
@@ -697,6 +699,7 @@ export class GaffyEditor implements vscode.CustomTextEditorProvider {
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="${css}">
+<link rel="stylesheet" href="${katexCss}">
 </head>
 <body data-vscode-context='${canvas}'>
 <div id="toolbar"></div>

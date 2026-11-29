@@ -60,7 +60,7 @@
         "gaffy.includeExternal": {
           "type": "boolean",
           "default": false,
-          "description": "Show external code (installed packages, system headers, build output, wasm-pack glue). Options > Settings in a view toggles it; turning it on asks the language server again. New Lean views: on (Mathlib)."
+          "description": "Show external code (installed packages, system headers, build output, wasm-pack glue). Options > Settings in a view toggles it; turning it on asks the language server again."
         },
         "gaffy.includeStandardLibrary": {
           "type": "boolean",
@@ -295,6 +295,15 @@
         "title": "Layout: explain position"
       },
       {
+        "command": "gaffy.node.leanSteps",
+        "title": "Lean: export proof steps"
+      },
+      {
+        "command": "gaffy.leanKnown",
+        "title": "Lean: known-results report",
+        "category": "gaffy"
+      },
+      {
         "command": "gaffy.node.moveUp",
         "title": "Move Up One"
       },
@@ -509,6 +518,11 @@
           "group": "1_file@5"
         },
         {
+          "command": "gaffy.leanKnown",
+          "when": "webviewId == 'gaffy.view' && webviewSection == 'canvas' && lean",
+          "group": "1_file@6"
+        },
+        {
           "command": "gaffy.isolateSelection",
           "when": "webviewId == 'gaffy.view' && webviewSection == 'canvas'",
           "group": "2_selection@1"
@@ -582,6 +596,11 @@
           "command": "gaffy.node.references",
           "when": "webviewId == 'gaffy.view' && webviewSection =~ /^(node)$/",
           "group": "1_nav@3"
+        },
+        {
+          "command": "gaffy.node.leanSteps",
+          "when": "webviewId == 'gaffy.view' && webviewSection == 'node' && lean",
+          "group": "1_nav@9"
         },
         {
           "command": "gaffy.node.callHierarchy",
@@ -859,6 +878,10 @@
           "when": "false"
         },
         {
+          "command": "gaffy.node.leanSteps",
+          "when": "false"
+        },
+        {
           "command": "gaffy.node.why",
           "when": "false"
         },
@@ -979,7 +1002,8 @@
     "d3-drag": "3.0.1",
     "d3-selection": "3.0.1",
     "d3-shape": "3.2.0",
-    "d3-zoom": "3.0.1"
+    "d3-zoom": "3.0.1",
+    "katex": "0.19.1"
   },
   "devDependencies": {
     "@types/d3-drag": "3.0.7",

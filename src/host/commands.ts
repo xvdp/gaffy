@@ -2,6 +2,9 @@
  * Commands: graph creation (editor, explorer), view, node (webview context menu). `webview/context` commands
  * receive the clicked element's merged `data-vscode-context`: `{ webviewSection, key, webview }`.
  */
+import { stepsMarkdown } from '../core/leansteps';
+import { knownMarkdown } from '../core/leanknown';
+import { sourceTex } from '../core/leantex';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { langOf, noHierarchyHint } from '../core/langs';
@@ -396,6 +399,48 @@ export function registerCommands(ctx: vscode.ExtensionContext, editor: GaffyEdit
     reg('gaffy.node.references', node(async (s, d, k) => {
         if (await openNode(nodeOf(d, k), s, true, besideGraph(s))) await vscode.commands.executeCommand('editor.action.referenceSearch.trigger');
     }));
+    // Lean: a declaration's tactic steps with the goals after each, as Markdown in .baggy/gaffy/ (core/leansteps.ts)
+    reg('gaffy.node.leanSteps', node(async (s, d, k) => {
+        if (!k.startsWith('lean:')) throw new Error('proof steps: Lean declarations only');
+        const n = nodeOf(d, k);
+        const r = await provider.lean.steps(k, n);
+        const h = await provider.lean.hover(k, n, d.view.lean === 'checked' ? 'checked' : 'written', true, true);
+        const md = stepsMarkdown({ name: r.at.name, kind: n?.decl, path: r.at.path, line: r.at.line, statement: h.code,
+            statementTex: h.tex ?? (h.code ? sourceTex(h.code).tex : undefined) }, r.data);
+        const folder = s.home;
+        const outDir = gaffyDir(folder);
+        const stem = r.at.name.replace(/[^A-Za-z0-9_.-]+/g, '_').slice(0, 120);
+        const uri = vscode.Uri.joinPath(outDir, `${stem}.steps.md`);
+        await noLinks(folder, uri);
+        await vscode.workspace.fs.createDirectory(outDir);
+        await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(md));
+        await vscode.commands.executeCommand('markdown.showPreviewToSide', uri).then(undefined, () => vscode.window.showTextDocument(uri));
+    }));
+    // Lean: known-results report of the view's or the package's theorems (core/leanknown.ts), Markdown in .baggy/gaffy/
+    reg('gaffy.leanKnown', async () => {
+        const s = active();
+        const nodes = Object.values(s.doc().graph.nodes);
+        const view = await provider.lean.knownPlan(nodes, false);
+        if (!view) throw new Error('no Lean declarations in this view');
+        const all = await provider.lean.knownPlan(nodes, true);
+        const est = (n: number) => (n ? `, about ${Math.max(1, Math.round(n * 4 / 60))} min of search` : '');
+        const choice = await vscode.window.showQuickPick([
+            { label: `Theorems in this view (${view.theorems.length})`, description: `${view.candidates.size} searched${est(view.candidates.size)}`, all: false },
+            { label: `All theorems of the package (${all!.theorems.length})`, description: `${all!.candidates.size} searched${est(all!.candidates.size)}`, all: true },
+        ], { title: 'gaffy: Lean known-results report', placeHolder: 'library search runs on statements that name only dependency constants' });
+        if (!choice) return;
+        const plan = choice.all ? all! : view;
+        const hb = 100000;
+        const r = await provider.lean.known(plan, hb);
+        const pkgName = path.basename(plan.pkg.root);
+        const md = knownMarkdown(pkgName, choice.all ? 'Package' : `View ${s.name}`, r.rows, hb / 1000, r.seconds);
+        const outDir = gaffyDir(s.home);
+        const uri = vscode.Uri.joinPath(outDir, `${pkgName.replace(/[^A-Za-z0-9_.-]+/g, '_')}${choice.all ? '' : `_${s.name.replace(/[^A-Za-z0-9_.-]+/g, '_')}`}.known.md`);
+        await noLinks(s.home, uri);
+        await vscode.workspace.fs.createDirectory(outDir);
+        await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(md));
+        await vscode.commands.executeCommand('markdown.showPreviewToSide', uri).then(undefined, () => vscode.window.showTextDocument(uri));
+    });
     reg('gaffy.node.callHierarchy', node(async (s, d, k) => {
         if (await openNode(nodeOf(d, k), s, true, besideGraph(s))) await vscode.commands.executeCommand('references-view.showCallHierarchy');
     }));
@@ -481,8 +526,9 @@ export function registerCommands(ctx: vscode.ExtensionContext, editor: GaffyEdit
             case 'hover': {
                 // Lean: the statement as written, from the source (no language server: opening the file elaborates it)
                 if (key?.startsWith('lean:')) {
-                    const code = await provider.lean.statement(key, nodeOf(s.doc(), key)).catch(() => undefined);
-                    void s.panel.webview.postMessage({ type: 'hoverText', key, code: code ?? '', lang: 'lean' });
+                    const v = s.doc().view;
+                    const h = await provider.lean.hover(key, nodeOf(s.doc(), key), v.lean === 'checked' ? 'checked' : 'written', s.outside().external, s.outside().standard).catch(() => ({ code: undefined, tex: undefined, hidden: undefined }));
+                    void s.panel.webview.postMessage({ type: 'hoverText', key, code: h.code ?? '', lang: 'lean', tex: h.tex, hidden: h.hidden });
                     break;
                 }
                 // the language server's hover at a definition (signature, inferred return type): first code block

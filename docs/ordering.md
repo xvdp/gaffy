@@ -15,125 +15,125 @@ Canvas (mouse):
 
 | trigger | code | calls |
 |---|---|---|
-| double click a label (one layer at a time) | [main.ts:624](../src/webview/main.ts#L624) | `toggleSides`; on a collapsed container: expand (`collapsed` filter, `anchorAt`) |
-| drag a label | [main.ts:631](../src/webview/main.ts#L631) | `dragUnit` (unit: the function, `collapsed:<key>` for a collapsed one, or the selection) |
-| click `>> ` before a label | [main.ts:605](../src/webview/main.ts#L605) | `markerClick(key, 'up')` |
-| click `>` of a `└─>>` row | [main.ts:639](../src/webview/main.ts#L639) | `markerClick(key, side)` |
-| click the branch of a `└─>>` row | [main.ts:551](../src/webview/main.ts#L551) | `markerClick(caller, 'down')` |
-| click an arrowhead | [main.ts:585](../src/webview/main.ts#L585) | `closingOf(...).run` → `setSide(..., false)`: closes the level it points into |
-| double click a call | [main.ts:564](../src/webview/main.ts#L564) | `isolateCalls` (the selection holding the call, else the calls through the cell) |
-| double click a group header | [main.ts:663](../src/webview/main.ts#L663) | collapse the group (`collapsed` push) |
-| drag a group header | [main.ts:668](../src/webview/main.ts#L668) | `dragUnit` (unit `box:<key>`) |
-| wheel, drag the background | [main.ts:99](../src/webview/main.ts#L99) | zoom and pan only: no view change |
+| double click a label (one layer at a time) | [main.ts:632](../src/webview/main.ts#L632) | `toggleSides`; on a collapsed container: expand (`collapsed` filter, `anchorAt`) |
+| drag a label | [main.ts:639](../src/webview/main.ts#L639) | `dragUnit` (unit: the function, `collapsed:<key>` for a collapsed one, or the selection) |
+| click `>> ` before a label | [main.ts:613](../src/webview/main.ts#L613) | `markerClick(key, 'up')` |
+| click `>` of a `└─>>` row | [main.ts:647](../src/webview/main.ts#L647) | `markerClick(key, side)` |
+| click the branch of a `└─>>` row | [main.ts:559](../src/webview/main.ts#L559) | `markerClick(caller, 'down')` |
+| click an arrowhead | [main.ts:593](../src/webview/main.ts#L593) | `closingOf(...).run` → `setSide(..., false)`: closes the level it points into |
+| double click a call | [main.ts:572](../src/webview/main.ts#L572) | `isolateCalls` (the selection holding the call, else the calls through the cell) |
+| double click a group header | [main.ts:671](../src/webview/main.ts#L671) | collapse the group (`collapsed` push) |
+| drag a group header | [main.ts:676](../src/webview/main.ts#L676) | `dragUnit` (unit `box:<key>`) |
+| wheel, drag the background | [main.ts:101](../src/webview/main.ts#L101) | zoom and pan only: no view change |
 
 Keys (focused function `k`):
 
 | key | code | calls |
 |---|---|---|
-| Alt+↑, Alt+↓ | [main.ts:1575](../src/webview/main.ts#L1575) | `moveSibling(±1)` |
-| e, Space | [main.ts:1583](../src/webview/main.ts#L1583) | `setSide(k, side, true)` for each side with more |
-| ←, c | [main.ts:1584](../src/webview/main.ts#L1584) | `collapseInnermost` |
-| → | [main.ts:1585](../src/webview/main.ts#L1585) | expand the focused collapsed container |
-| Delete, Backspace | [main.ts:1586](../src/webview/main.ts#L1586) | `runCmd('remove')` |
-| h | [main.ts:1587](../src/webview/main.ts#L1587) | `runCmd('hideSelection')` |
-| a | [main.ts:1588](../src/webview/main.ts#L1588) | `runCmd('rearrangeSelection')` with a selection, else `runCmd('rearrange')` |
-| i | [main.ts:1589](../src/webview/main.ts#L1589) | `runCmd('isolateSelection')` |
-| Escape | [main.ts:1590](../src/webview/main.ts#L1590) | clear the selection, else `runCmd('showAll')` |
-| k | [main.ts:1596](../src/webview/main.ts#L1596) | `runCmd('lock' | 'unlock')` on the focused unit |
-| u | [main.ts:1597](../src/webview/main.ts#L1597) | `hidden = []` |
-| b | [main.ts:1599](../src/webview/main.ts#L1599) | `boxes` toggled |
-| r | [main.ts:1600](../src/webview/main.ts#L1600) | host `refresh`: new data from the language server |
+| Alt+↑, Alt+↓ | [main.ts:1625](../src/webview/main.ts#L1625) | `moveSibling(±1)` |
+| e, Space | [main.ts:1633](../src/webview/main.ts#L1633) | `setSide(k, side, true)` for each side with more |
+| ←, c | [main.ts:1634](../src/webview/main.ts#L1634) | `collapseInnermost` |
+| → | [main.ts:1635](../src/webview/main.ts#L1635) | expand the focused collapsed container |
+| Delete, Backspace | [main.ts:1636](../src/webview/main.ts#L1636) | `runCmd('remove')` |
+| h | [main.ts:1637](../src/webview/main.ts#L1637) | `runCmd('hideSelection')` |
+| a | [main.ts:1638](../src/webview/main.ts#L1638) | `runCmd('rearrangeSelection')` with a selection, else `runCmd('rearrange')` |
+| i | [main.ts:1639](../src/webview/main.ts#L1639) | `runCmd('isolateSelection')` |
+| Escape | [main.ts:1640](../src/webview/main.ts#L1640) | clear the selection, else `runCmd('showAll')` |
+| k | [main.ts:1646](../src/webview/main.ts#L1646) | `runCmd('lock' | 'unlock')` on the focused unit |
+| u | [main.ts:1647](../src/webview/main.ts#L1647) | `hidden = []` |
+| b | [main.ts:1649](../src/webview/main.ts#L1649) | `boxes` toggled |
+| r | [main.ts:1650](../src/webview/main.ts#L1650) | host `refresh`: new data from the language server |
 
 Toolbar and Options:
 
 | entry | code | calls |
 |---|---|---|
-| call depth `all` `+` `−` (full layout) | [main.ts:1764](../src/webview/main.ts#L1764) | `setDepth(side, ...)` |
-| **Show all (n)** | [main.ts:1774](../src/webview/main.ts#L1774) | `runCmd('showAll')` |
-| **Switch expand mode to >>**, **Switch expand mode to -+** | [main.ts:1784](../src/webview/main.ts#L1784) | `setArrange('auto' | 'grow')`: switches to the mode it names |
-| **Isolate** | [main.ts:1775](../src/webview/main.ts#L1775) | `runCmd('isolateSelection')` |
-| Options > Call Expansion: Individual On Graph, Global Toolbar | [main.ts:1790](../src/webview/main.ts#L1790) | `setArrange('grow' | 'auto')` |
-| Options > Call Expansion > Paths between seeds only | [main.ts:1794](../src/webview/main.ts#L1794) | `between`: full view, drawn functions filtered to seed-to-seed call paths (`onPaths`); one layer at a time, the reveal is the paths of the whole graph (`revealPaths`); off: the paths become `pinned`, every side closed (`toggleBetween`) |
-| marker click, one layer at a time with Paths between seeds only | [main.ts:857](../src/webview/main.ts#L857) | refused, status line: the side leads to no other seed |
-| Options > Arrange > Layout debug (gaffy.debugLayout) | [main.ts:1840](../src/webview/main.ts#L1840) | debugging panel (dbgpanel.ts): Rules (switches, alternatives, parameters written to `view.rules`, saved with the graph), Actions (running log of moves and the decisions behind them), Calls (how each call line is drawn); Layout: explain position reads `decisions` (explain.ts) |
-| Options > Call depth by: shortest, longest path | [main.ts:1807](../src/webview/main.ts#L1807) | `depthRule` |
-| Options > Grouping > by Namespace | [main.ts:1811](../src/webview/main.ts#L1811) | `boxes` |
-| Options > Grouping > Tight | [main.ts:1813](../src/webview/main.ts#L1813) | `tight` |
-| Options > Grouping > Reset grouping | [main.ts:1815](../src/webview/main.ts#L1815) | `group`, `ungroup` = [], `dropMovesWithin` for each |
-| Options > Parenting: first caller found, nearest caller above, left merge | [main.ts:1819](../src/webview/main.ts#L1819) | `parentRule` |
-| Options > Arrange > Reset graph: seeds, depth, direction | [main.ts:1831](../src/webview/main.ts#L1831) | `runCmd('resetView')` |
-| Options > Arrange > Reset Layout: moves, locks, order | [main.ts:1834](../src/webview/main.ts#L1834) | `runCmd('resetLayout')` |
-| Options > Arrange > Re-arrange | [main.ts:1835](../src/webview/main.ts#L1835) | `runCmd('rearrangeSelection' | 'rearrange')` |
-| Options > Arrange > Unlock all | [main.ts:1838](../src/webview/main.ts#L1838) | `runCmd('unlockAll')` |
-| Options > Arrange > Expand collapsed | [main.ts:1839](../src/webview/main.ts#L1839) | `runCmd('expandAll')` |
-| Options > Folders > Include external code, Include standard library | [main.ts:1853](../src/webview/main.ts#L1853) | host setting; the webview redraws; their folders leave the list when off |
-| Options > Folders > a folder | [main.ts:1858](../src/webview/main.ts#L1858) | `exclude`, `include` |
-| Options > File > Save (.gaffy), Autosave Graphs, Save as Text, Refresh Language Server | [main.ts:1871](../src/webview/main.ts#L1871) | host: save, setting `gaffy.autoSave` (command `gaffy.toggleAutoSave`, as the canvas menu), export, `refresh` (new data) |
-| Options > File > Frozen; toolbar Unfreeze | [main.ts:1875](../src/webview/main.ts#L1875) | host `hold`: Unfreeze writes `live` (this opening) and the Options values into the view; Freeze removes `live`. A view holding a graph opens frozen |
+| call depth `all` `+` `−` (full layout) | [main.ts:1814](../src/webview/main.ts#L1814) | `setDepth(side, ...)` |
+| **Show all (n)** | [main.ts:1824](../src/webview/main.ts#L1824) | `runCmd('showAll')` |
+| **Switch expand mode to >>**, **Switch expand mode to -+** | [main.ts:1843](../src/webview/main.ts#L1843) | `setArrange('auto' | 'grow')`: switches to the mode it names |
+| **Isolate** | [main.ts:1825](../src/webview/main.ts#L1825) | `runCmd('isolateSelection')` |
+| Options > Call Expansion: Individual On Graph, Global Toolbar | [main.ts:1849](../src/webview/main.ts#L1849) | `setArrange('grow' | 'auto')` |
+| Options > Call Expansion > Paths between seeds only | [main.ts:1853](../src/webview/main.ts#L1853) | `between`: full view, drawn functions filtered to seed-to-seed call paths (`onPaths`); one layer at a time, the reveal is the paths of the whole graph (`revealPaths`); off: the paths become `pinned`, every side closed (`toggleBetween`) |
+| marker click, one layer at a time with Paths between seeds only | [main.ts:873](../src/webview/main.ts#L873) | refused, status line: the side leads to no other seed |
+| Options > Arrange > Layout debug (gaffy.debugLayout) | [main.ts:1903](../src/webview/main.ts#L1903) | debugging panel (dbgpanel.ts): Rules (switches, alternatives, parameters written to `view.rules`, saved with the graph), Actions (running log of moves and the decisions behind them), Calls (how each call line is drawn); Layout: explain position reads `decisions` (explain.ts) |
+| Options > Call depth by: shortest, longest path | [main.ts:1870](../src/webview/main.ts#L1870) | `depthRule` |
+| Options > Grouping > by Namespace | [main.ts:1874](../src/webview/main.ts#L1874) | `boxes` |
+| Options > Grouping > Tight | [main.ts:1876](../src/webview/main.ts#L1876) | `tight` |
+| Options > Grouping > Reset grouping | [main.ts:1878](../src/webview/main.ts#L1878) | `group`, `ungroup` = [], `dropMovesWithin` for each |
+| Options > Parenting: first caller found, nearest caller above, left merge | [main.ts:1882](../src/webview/main.ts#L1882) | `parentRule` |
+| Options > Arrange > Reset graph: seeds, depth, direction | [main.ts:1894](../src/webview/main.ts#L1894) | `runCmd('resetView')` |
+| Options > Arrange > Reset Layout: moves, locks, order | [main.ts:1897](../src/webview/main.ts#L1897) | `runCmd('resetLayout')` |
+| Options > Arrange > Re-arrange | [main.ts:1898](../src/webview/main.ts#L1898) | `runCmd('rearrangeSelection' | 'rearrange')` |
+| Options > Arrange > Unlock all | [main.ts:1901](../src/webview/main.ts#L1901) | `runCmd('unlockAll')` |
+| Options > Arrange > Expand collapsed | [main.ts:1902](../src/webview/main.ts#L1902) | `runCmd('expandAll')` |
+| Options > Folders > Include external code, Include standard library | [main.ts:1916](../src/webview/main.ts#L1916) | host setting; the webview redraws; their folders leave the list when off |
+| Options > Folders > a folder | [main.ts:1921](../src/webview/main.ts#L1921) | `exclude`, `include` |
+| Options > File > Save (.gaffy), Autosave Graphs, Save as Text, Refresh Language Server | [main.ts:1934](../src/webview/main.ts#L1934) | host: save, setting `gaffy.autoSave` (command `gaffy.toggleAutoSave`, as the canvas menu), export, `refresh` (new data) |
+| Options > File > Frozen; toolbar Unfreeze | [main.ts:1938](../src/webview/main.ts#L1938) | host `hold`: Unfreeze writes `live` (this opening) and the Options values into the view; Freeze removes `live`. A view holding a graph opens frozen |
 
 Context menu (`webview/context` entry, host registration; *forwarded* entries post `cmd` to the webview):
 
 | entry | code | calls |
 |---|---|---|
-| Make Seed, Remove Seed | [package.json:627](../package.json#L627), [commands.ts:431](../src/host/commands.ts#L431) | forwarded: `runCmd('makeSeed' | 'removeSeed')` |
-| Open Callers / Open Called / Close Callers / Close Called (one layer) | [package.json:607](../package.json#L607), [commands.ts:266](../src/host/commands.ts#L266) | forwarded: `runCmd('openUp' ...)` → `setSide` |
-| Isolate Selection, Hide Selection | [package.json:662](../package.json#L662), [commands.ts:290](../src/host/commands.ts#L290) | forwarded: `runCmd('isolateSelection' | 'hideSelection')` (the selection, else the function right clicked; seeds stay) |
-| Show Hidden Neighbors... | [package.json:672](../package.json#L672), [commands.ts:285](../src/host/commands.ts#L285) | host quick pick: `hidden` minus the picked |
-| Collapse Class / Module / Package | [package.json:677](../package.json#L677), [commands.ts:409](../src/host/commands.ts#L409) | host `collapse(kinds)`: `collapsed` push |
-| Expand Container | [package.json:692](../package.json#L692), [commands.ts:428](../src/host/commands.ts#L428) | host: `collapsed` filter |
-| Group Module, Ungroup Module, Group Submodules | [package.json:697](../package.json#L697), [commands.ts:413](../src/host/commands.ts#L413) | host: `group`, `ungroup`; `dropMovesWithin` the container |
-| Re-arrange selected | [package.json:557](../package.json#L557), [commands.ts:291](../src/host/commands.ts#L291) | forwarded: `runCmd('rearrangeSelection')` |
-| Lock Position, Unlock Position | [package.json:717](../package.json#L717), [commands.ts:282](../src/host/commands.ts#L282) | forwarded: `runCmd('lock' | 'unlock')` |
-| Move Up One, Move Down One | [package.json:732](../package.json#L732), [commands.ts:449](../src/host/commands.ts#L449) | host `move(±1)`: `sibling` |
-| Tag... | [package.json:742](../package.json#L742), [commands.ts:433](../src/host/commands.ts#L433) | host: `tags` (a longer label widens its column) |
-| Straighten This Call | [package.json:747](../package.json#L747), [commands.ts:270](../src/host/commands.ts#L270) | forwarded: `runCmd('straighten')` (search order only) |
-| Isolate This Call, Isolate the Path Through This Call | [package.json:752](../package.json#L752), [commands.ts:271](../src/host/commands.ts#L271) | forwarded: `runCmd('callSubtree' | 'callPath')` |
-| canvas: Save (.gaffy), Autosave Graphs, Save as Text (.txt, .md), Refresh Language Server | [package.json:477](../package.json#L477), [commands.ts:355](../src/host/commands.ts#L355) | host: save, setting, export, `refresh` |
-| canvas: Group namespaces, Tight groups, Reset graph, Reset Layout, Re-arrange, Unlock all, Expand collapsed | [package.json:522](../package.json#L522), [commands.ts:258](../src/host/commands.ts#L258) | host `boxes`, `tight`; the rest forwarded to `runCmd` (the Options Arrange entries) |
+| Make Seed, Remove Seed | [package.json:646](../package.json#L646), [commands.ts:476](../src/host/commands.ts#L476) | forwarded: `runCmd('makeSeed' | 'removeSeed')` |
+| Open Callers / Open Called / Close Callers / Close Called (one layer) | [package.json:626](../package.json#L626), [commands.ts:269](../src/host/commands.ts#L269) | forwarded: `runCmd('openUp' ...)` → `setSide` |
+| Isolate Selection, Hide Selection | [package.json:681](../package.json#L681), [commands.ts:293](../src/host/commands.ts#L293) | forwarded: `runCmd('isolateSelection' | 'hideSelection')` (the selection, else the function right clicked; seeds stay) |
+| Show Hidden Neighbors... | [package.json:691](../package.json#L691), [commands.ts:288](../src/host/commands.ts#L288) | host quick pick: `hidden` minus the picked |
+| Collapse Class / Module / Package | [package.json:696](../package.json#L696), [commands.ts:454](../src/host/commands.ts#L454) | host `collapse(kinds)`: `collapsed` push |
+| Expand Container | [package.json:711](../package.json#L711), [commands.ts:473](../src/host/commands.ts#L473) | host: `collapsed` filter |
+| Group Module, Ungroup Module, Group Submodules | [package.json:716](../package.json#L716), [commands.ts:458](../src/host/commands.ts#L458) | host: `group`, `ungroup`; `dropMovesWithin` the container |
+| Re-arrange selected | [package.json:571](../package.json#L571), [commands.ts:294](../src/host/commands.ts#L294) | forwarded: `runCmd('rearrangeSelection')` |
+| Lock Position, Unlock Position | [package.json:736](../package.json#L736), [commands.ts:285](../src/host/commands.ts#L285) | forwarded: `runCmd('lock' | 'unlock')` |
+| Move Up One, Move Down One | [package.json:751](../package.json#L751), [commands.ts:494](../src/host/commands.ts#L494) | host `move(±1)`: `sibling` |
+| Tag... | [package.json:761](../package.json#L761), [commands.ts:478](../src/host/commands.ts#L478) | host: `tags` (a longer label widens its column) |
+| Straighten This Call | [package.json:766](../package.json#L766), [commands.ts:273](../src/host/commands.ts#L273) | forwarded: `runCmd('straighten')` (search order only) |
+| Isolate This Call, Isolate the Path Through This Call | [package.json:771](../package.json#L771), [commands.ts:274](../src/host/commands.ts#L274) | forwarded: `runCmd('callSubtree' | 'callPath')` |
+| canvas: Save (.gaffy), Autosave Graphs, Save as Text (.txt, .md), Refresh Language Server | [package.json:486](../package.json#L486), [commands.ts:358](../src/host/commands.ts#L358) | host: save, setting, export, `refresh` |
+| canvas: Group namespaces, Tight groups, Reset graph, Reset Layout, Re-arrange, Unlock all, Expand collapsed | [package.json:536](../package.json#L536), [commands.ts:261](../src/host/commands.ts#L261) | host `boxes`, `tight`; the rest forwarded to `runCmd` (the Options Arrange entries) |
 
 Outside the view:
 
 | event | code | calls |
 |---|---|---|
-| editor: gaffy> Call Hierarchy (up, dn); explorer: Call Hierarchies | [commands.ts:200](../src/host/commands.ts#L200), [commands.ts:211](../src/host/commands.ts#L211) | `createView`: a new view |
-| editor: gaffy> Add to Call Graph | [commands.ts:203](../src/host/commands.ts#L203) | seed added and joined (`view.joins`: closed, drawn with its call paths to the other seeds), `Session.refresh`, `Session.pathData` |
-| VS Code undo, redo; an edit of the .gaffy text | [editor.ts:640](../src/host/editor.ts#L640) | the webview receives the text (`state`) and redraws |
+| editor: gaffy> Call Hierarchy (up, dn); explorer: Call Hierarchies | [commands.ts:203](../src/host/commands.ts#L203), [commands.ts:214](../src/host/commands.ts#L214) | `createView`: a new view |
+| editor: gaffy> Add to Call Graph | [commands.ts:206](../src/host/commands.ts#L206) | seed added and joined (`view.joins`: closed, drawn with its call paths to the other seeds), `Session.refresh`, `Session.pathData` |
+| VS Code undo, redo; an edit of the .gaffy text | [editor.ts:641](../src/host/editor.ts#L641) | the webview receives the text (`state`) and redraws |
 | saving a source file; renaming a file | [extension.ts:64](../src/host/extension.ts#L64) | refresh of the views that show it |
 
 ## 2. Interpreters
 
 | function | code | view fields written | what it does |
 |---|---|---|---|
-| `commit` | [main.ts:197](../src/webview/main.ts#L197) | any | clones the view, applies the change, redraws, posts the text to the host (an undo step) |
-| `toggleSides` | [main.ts:810](../src/webview/main.ts#L810) | `open` | closes both sides, or opens every side with more |
-| `setSide` | [main.ts:820](../src/webview/main.ts#L820) | `open`; `hidden`, `cut` (restore) | opens or closes one side; asks the host for data the side lacks; starts the move handover (h34) |
-| `markerClick` | [main.ts:853](../src/webview/main.ts#L853) | via `setSide`, `restoreHidden` | opens the side, else brings hidden neighbors back |
-| `restoreHidden` | [main.ts:869](../src/webview/main.ts#L869) | `hidden`, `cut` | shows the hidden neighbors of one side and the hidden functions on their way from the seeds |
-| `closingOf` | [main.ts:895](../src/webview/main.ts#L895) | via `setSide` | chooses the side an arrowhead closes |
-| `isolateCalls`, `isolate`, `hide` | [main.ts:930](../src/webview/main.ts#L930) | `hidden` | keeps the given functions (and their path from the seeds); hides the rest, seeds excepted |
-| `dragUnit` | [main.ts:1171](../src/webview/main.ts#L1171) | `offset` or `lock` | drop: cell delta, `settleDrop`, `moveUnit` per unit; anchor on a function that did not move |
-| `topUnits` | [main.ts:1162](../src/webview/main.ts#L1162) | - | units a multi-selection drag moves: each selected function with its tree, once |
-| `settleDrop` | [main.ts:1272](../src/webview/main.ts#L1272) | - | drop repulsion: tries cells along the drag, then sideways, ≤ 12 cells or 1.5 s |
-| `moveUnit` | [main.ts:1224](../src/webview/main.ts#L1224) | `offset[unit]` or `lock[unit]` | adds the move to the lock when locked, else to the stored move (`offset`) |
-| `lockUnit`, `unlockUnit` | [main.ts:1296](../src/webview/main.ts#L1296) | `lock`, `offset` | lock: the anchor cell becomes absolute; unlock: the move from the computed place |
-| `moveSibling` | [main.ts:1551](../src/webview/main.ts#L1551) | `sibling` | swaps the focused function with its neighbor under one tree parent |
-| `collapseInnermost` | [main.ts:1563](../src/webview/main.ts#L1563) | `collapsed` | collapses the innermost container not collapsed yet |
-| `setArrange`, `setDepth` | [main.ts:1655](../src/webview/main.ts#L1655) | `arrange`, `open`, `depthUp`, `depthDown` | switches one layer at a time ⇄ full, keeping what is on screen; call depths per side |
-| `runCmd` | [main.ts:1341](../src/webview/main.ts#L1341) | per case | command dispatch: the cases below |
-| `runCmd: 'remove'` | [main.ts:1403](../src/webview/main.ts#L1403) | `cut` or `hidden` | cuts selected calls (one layer at a time), else hides the selection |
-| `runCmd: 'showAll'` | [main.ts:1389](../src/webview/main.ts#L1389) | `hidden`, `cut`, `collapsed` | shows everything hidden, removed or collapsed |
-| `runCmd: 'resetView'` | [main.ts:1366](../src/webview/main.ts#L1366) | most fields | back to the seeds: no hidden, collapsed, moves, locks, grouping |
-| `runCmd: 'resetLayout'` | [main.ts:1388](../src/webview/main.ts#L1388) | `offset`, `lock`, `sibling`, `straight` | every computed place again |
-| `runCmd: 'rearrangeSelection'`, `'rearrange'` | [main.ts:1477](../src/webview/main.ts#L1477) | `offset`, `lock` | the selected units (or all unlocked) back to their computed place |
-| `runCmd: 'makeSeed'`, `'removeSeed'` | [main.ts:1456](../src/webview/main.ts#L1456) | `seeds`, `joins` | adds a joined seed (`joins`: closed, its call paths to the other seeds drawn) or drops a seed; the host asks along both directions to the view's depth |
-| `runCmd: 'expandAll'` | [main.ts:1488](../src/webview/main.ts#L1488) | `collapsed` | expands every collapsed container |
+| `commit` | [main.ts:205](../src/webview/main.ts#L205) | any | clones the view, applies the change, redraws, posts the text to the host (an undo step) |
+| `toggleSides` | [main.ts:826](../src/webview/main.ts#L826) | `open` | closes both sides, or opens every side with more |
+| `setSide` | [main.ts:836](../src/webview/main.ts#L836) | `open`; `hidden`, `cut` (restore) | opens or closes one side; asks the host for data the side lacks; starts the move handover (h34) |
+| `markerClick` | [main.ts:869](../src/webview/main.ts#L869) | via `setSide`, `restoreHidden` | opens the side, else brings hidden neighbors back |
+| `restoreHidden` | [main.ts:885](../src/webview/main.ts#L885) | `hidden`, `cut` | shows the hidden neighbors of one side and the hidden functions on their way from the seeds |
+| `closingOf` | [main.ts:911](../src/webview/main.ts#L911) | via `setSide` | chooses the side an arrowhead closes |
+| `isolateCalls`, `isolate`, `hide` | [main.ts:946](../src/webview/main.ts#L946) | `hidden` | keeps the given functions (and their path from the seeds); hides the rest, seeds excepted |
+| `dragUnit` | [main.ts:1221](../src/webview/main.ts#L1221) | `offset` or `lock` | drop: cell delta, `settleDrop`, `moveUnit` per unit; anchor on a function that did not move |
+| `topUnits` | [main.ts:1212](../src/webview/main.ts#L1212) | - | units a multi-selection drag moves: each selected function with its tree, once |
+| `settleDrop` | [main.ts:1322](../src/webview/main.ts#L1322) | - | drop repulsion: tries cells along the drag, then sideways, ≤ 12 cells or 1.5 s |
+| `moveUnit` | [main.ts:1274](../src/webview/main.ts#L1274) | `offset[unit]` or `lock[unit]` | adds the move to the lock when locked, else to the stored move (`offset`) |
+| `lockUnit`, `unlockUnit` | [main.ts:1346](../src/webview/main.ts#L1346) | `lock`, `offset` | lock: the anchor cell becomes absolute; unlock: the move from the computed place |
+| `moveSibling` | [main.ts:1601](../src/webview/main.ts#L1601) | `sibling` | swaps the focused function with its neighbor under one tree parent |
+| `collapseInnermost` | [main.ts:1613](../src/webview/main.ts#L1613) | `collapsed` | collapses the innermost container not collapsed yet |
+| `setArrange`, `setDepth` | [main.ts:1705](../src/webview/main.ts#L1705) | `arrange`, `open`, `depthUp`, `depthDown` | switches one layer at a time ⇄ full, keeping what is on screen; call depths per side |
+| `runCmd` | [main.ts:1391](../src/webview/main.ts#L1391) | per case | command dispatch: the cases below |
+| `runCmd: 'remove'` | [main.ts:1453](../src/webview/main.ts#L1453) | `cut` or `hidden` | cuts selected calls (one layer at a time), else hides the selection |
+| `runCmd: 'showAll'` | [main.ts:1439](../src/webview/main.ts#L1439) | `hidden`, `cut`, `collapsed` | shows everything hidden, removed or collapsed |
+| `runCmd: 'resetView'` | [main.ts:1416](../src/webview/main.ts#L1416) | most fields | back to the seeds: no hidden, collapsed, moves, locks, grouping |
+| `runCmd: 'resetLayout'` | [main.ts:1438](../src/webview/main.ts#L1438) | `offset`, `lock`, `sibling`, `straight` | every computed place again |
+| `runCmd: 'rearrangeSelection'`, `'rearrange'` | [main.ts:1527](../src/webview/main.ts#L1527) | `offset`, `lock` | the selected units (or all unlocked) back to their computed place |
+| `runCmd: 'makeSeed'`, `'removeSeed'` | [main.ts:1506](../src/webview/main.ts#L1506) | `seeds`, `joins` | adds a joined seed (`joins`: closed, its call paths to the other seeds drawn) or drops a seed; the host asks along both directions to the view's depth |
+| `runCmd: 'expandAll'` | [main.ts:1538](../src/webview/main.ts#L1538) | `collapsed` | expands every collapsed container |
 | `dropMovesWithin` | [viewdoc.ts:33](../src/core/viewdoc.ts#L33) | `offset`, `lock` | drops the moves and locks inside a container whose grouping changes (group, ungroup, reset grouping) |
-| `afterRender`: adopt | [main.ts:706](../src/webview/main.ts#L706) | `offset` | move handover: the new parent of a moved function takes its move (h34) |
-| `afterRender`: settle | [main.ts:717](../src/webview/main.ts#L717) | `offset` | saves the moves settle drew with, ≤ 3 saves in a row (h35) |
-| `anchorAt`, `render` | [main.ts:805](../src/webview/main.ts#L805) | - | no view change: pans so the function acted on keeps its screen spot (h30, h31) |
-| host `Session.update`, `write` | [editor.ts:124](../src/host/editor.ts#L124) | any | replaces the document text (host commands, language server data) |
-| host `collapse`, `expandContainer`, `move`, group commands | [commands.ts:404](../src/host/commands.ts#L404) | `collapsed`, `sibling`, `group`, `ungroup` | context menu changes made on the host |
-| host `Session.revalidate`, `expand`, `ask` | [editor.ts:487](../src/host/editor.ts#L487) | `graph`, `explored` | new calls from the language server: new functions appear where their sides are open |
+| `afterRender`: adopt | [main.ts:714](../src/webview/main.ts#L714) | `offset` | move handover: the new parent of a moved function takes its move (h34) |
+| `afterRender`: settle | [main.ts:725](../src/webview/main.ts#L725) | `offset` | saves the moves settle drew with, ≤ 3 saves in a row (h35) |
+| `anchorAt`, `render` | [main.ts:821](../src/webview/main.ts#L821) | - | no view change: pans so the function acted on keeps its screen spot (h30, h31) |
+| host `Session.update`, `write` | [editor.ts:125](../src/host/editor.ts#L125) | any | replaces the document text (host commands, language server data) |
+| host `collapse`, `expandContainer`, `move`, group commands | [commands.ts:449](../src/host/commands.ts#L449) | `collapsed`, `sibling`, `group`, `ungroup` | context menu changes made on the host |
+| host `Session.revalidate`, `expand`, `ask` | [editor.ts:488](../src/host/editor.ts#L488) | `graph`, `explored` | new calls from the language server: new functions appear where their sides are open |
 
 ## 3. Layout
 
@@ -192,12 +192,12 @@ Nets: `t:<parent>` holds a parent's stem and branches, `l:<target>` the trunk of
 Three mechanisms move the rest of the picture after a drop, in this order: placement (positions from the stored moves), settle (moved units that collide go to the nearest clear place) and the pan (the still function keeps its spot on screen). Content never moved is not relocated to make room, except that an unmoved group slides below an earlier sibling that is locked or stretched by moves inside it.
 
 <pre>
-drop: pointer delta in whole cells; zero cells: nothing   <a href="../src/webview/main.ts#L1207">main.ts:1207</a>
+drop: pointer delta in whole cells; zero cells: nothing   <a href="../src/webview/main.ts#L1257">main.ts:1257</a>
 ├── 1. units: a group with its content (selection ignored); a function with the functions hanging under it, or every selected
-│      function with those under it, once each, when one of several selected is dragged   <a href="../src/webview/main.ts#L1182">main.ts:1182</a>
+│      function with those under it, once each, when one of several selected is dragged   <a href="../src/webview/main.ts#L1232">main.ts:1232</a>
 ├── 2. drop spot: as dropped when no call loses its route and the dropped labels collide with nothing; else the
-│      nearest such spot up to 12 cells along the drag or sideways (1.5 s); else as dropped   <a href="../src/webview/main.ts#L1272">main.ts:1272</a>
-├── 3. stored: a locked unit moves its lock, any other its move   <a href="../src/webview/main.ts#L1224">main.ts:1224</a>
+│      nearest such spot up to 12 cells along the drag or sideways (1.5 s); else as dropped   <a href="../src/webview/main.ts#L1322">main.ts:1322</a>
+├── 3. stored: a locked unit moves its lock, any other its move   <a href="../src/webview/main.ts#L1274">main.ts:1274</a>
 ├── 4. placement: what was not moved keeps its computed place
 │   ├── a moved function lands at its computed place + move, with the functions under it   <a href="../src/core/place.ts#L204">place.ts:204</a>
 │   │   └── labels within 2 cells of another label of its group on the row ─────► slides down until clear   <a href="../src/core/place.ts#L230">place.ts:230</a>
@@ -211,17 +211,17 @@ drop: pointer delta in whole cells; zero cells: nothing   <a href="../src/webvie
 ├── 5. settle, up to 3 rounds in every redraw: moved, unlocked units that collide (on content, or a frame
 │      touching another frame with no free row or column between) move to the nearest clear spot, the least
 │      displacement (distance × labels) first; unmoved and locked units never move here   <a href="../src/core/settle.ts#L47">settle.ts:47</a>
-└── 6. the view saves the settled moves (at most 3 saves in a row) and pans so the still function keeps its spot   <a href="../src/webview/main.ts#L696">main.ts:696</a>
+└── 6. the view saves the settled moves (at most 3 saves in a row) and pans so the still function keeps its spot   <a href="../src/webview/main.ts#L704">main.ts:704</a>
 </pre>
 
 | condition | code | effect |
 |---|---|---|
-| which units move | [main.ts:1182](../src/webview/main.ts#L1182) | a group header moves `box:<key>`; a label its unit (`vertexUnit`, `collapsed:<key>` for a collapsed group), or `topUnits` of the selection |
-| units of a selection | [main.ts:1162](../src/webview/main.ts#L1162) | each selected function with its tree, skipping one inside another selected function's tree |
-| still function | [main.ts:1213](../src/webview/main.ts#L1213) | the first seed, else any function, outside what moves; none: the drop is a pan of everything |
-| drop accepted | [main.ts:1286](../src/webview/main.ts#L1286) | a probe redraw: no more unroutable calls, `collisions` of the dropped labels and frames zero; each probe settles (step 5), so the first spot usually passes |
-| drop search | [main.ts:1288](../src/webview/main.ts#L1288) | k cells further along the drag, then sideways either way, then back; k ≤ 12 |
-| lock or move | [main.ts:1224](../src/webview/main.ts#L1224) | `lock[unit]` when locked, else `offset[unit]` += (Δcolumn, Δrow) |
+| which units move | [main.ts:1232](../src/webview/main.ts#L1232) | a group header moves `box:<key>`; a label its unit (`vertexUnit`, `collapsed:<key>` for a collapsed group), or `topUnits` of the selection |
+| units of a selection | [main.ts:1212](../src/webview/main.ts#L1212) | each selected function with its tree, skipping one inside another selected function's tree |
+| still function | [main.ts:1263](../src/webview/main.ts#L1263) | the first seed, else any function, outside what moves; none: the drop is a pan of everything |
+| drop accepted | [main.ts:1336](../src/webview/main.ts#L1336) | a probe redraw: no more unroutable calls, `collisions` of the dropped labels and frames zero; each probe settles (step 5), so the first spot usually passes |
+| drop search | [main.ts:1338](../src/webview/main.ts#L1338) | k cells further along the drag, then sideways either way, then back; k ≤ 12 |
+| lock or move | [main.ts:1274](../src/webview/main.ts#L1274) | `lock[unit]` when locked, else `offset[unit]` += (Δcolumn, Δrow) |
 | function move | [place.ts:204](../src/core/place.ts#L204) | the shift of a function: its lock, else its parent's shift + its move; the functions under it inherit it |
 | moved function descent | [place.ts:230](../src/core/place.ts#L230) | labels on one row closer than 2 cells to another label of the group: down one row, at most 500 |
 | sibling order | [place.ts:307](../src/core/place.ts#L307) | locked ones first, then the topological order of calls between the block and subgroups; "earlier" in the rows below |
@@ -237,7 +237,7 @@ drop: pointer delta in whole cells; zero cells: nothing   <a href="../src/webvie
 | collision | [settle.ts:63](../src/core/settle.ts#L63) | a label on another frame's border; closer than 4 cells to a label of its row; another label inside its frame; its frame partly over another |
 | clear spot | [settle.ts:82](../src/core/settle.ts#L82) | rings of up to 12 cells (vertical first), then straight lines up to 80; never off the canvas |
 | who moves first | [settle.ts:103](../src/core/settle.ts#L103) | distance × labels moved: a small unit yields to a large one |
-| save and pan | [main.ts:696](../src/webview/main.ts#L696) | the settled moves become the view's moves (at most 3 saves in a row); render pans to the still function |
+| save and pan | [main.ts:704](../src/webview/main.ts#L704) | the settled moves become the view's moves (at most 3 saves in a row); render pans to the still function |
 
 Consequences:
 - A group dropped onto unmoved content: the content stays; when the dropped group collides, settle moves it, or another moved unit when that displaces fewer labels.

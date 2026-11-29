@@ -171,6 +171,13 @@ text { dominant-baseline: central; white-space: pre; }
   border: 1px solid var(--vscode-editorHoverWidget-border, #454545); border-radius: 3px; box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36)); }
 #hovercard .sig { font-family: var(--vscode-editor-font-family, monospace); font-size: var(--vscode-editor-font-size, 13px); white-space: pre;
   padding: 2px 0 4px; margin-bottom: 4px; border-bottom: 1px solid var(--vscode-editorHoverWidget-border, #454545); }
+/* Lean statement typeset (KaTeX): wraps, no pre layout */
+#hovercard .sig.math { white-space: normal; font-family: inherit; }
+#hovercard .sig.math .mathhead { font-family: var(--vscode-editor-font-family, monospace); opacity: 0.8; }
+#hovercard .sig.math .formula { overflow-x: auto; max-width: 660px; }
+#hovercard .sig.math .formula .katex-display { margin: 4px 0; text-align: left; }
+#hovercard .sig.math .formula .katex-display > .katex { text-align: left; }
+#hovercard .sig.math .mathnote { font-size: 0.85em; opacity: 0.6; }
 #hovercard .kw { color: var(--vscode-symbolIcon-keywordForeground, #569cd6); }
 #hovercard .fn { color: var(--vscode-symbolIcon-functionForeground, #dcdcaa); }
 #hovercard .param { color: var(--vscode-symbolIcon-variableForeground, #9cdcfe); }

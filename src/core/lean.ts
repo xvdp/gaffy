@@ -191,6 +191,8 @@ export interface KernelData {
     byName: Map<string, number>;
     axioms: string[];
     docs: Map<string, string>;
+    /** Statement as LaTeX (GaffyTex in the export script), by user name. */
+    tex: Map<string, string>;
 }
 
 /** Parses a kernel export (format 1). Throws on another format or a malformed file. */
@@ -224,7 +226,12 @@ export function parseKernel(text: string): KernelData {
         const name = Array.isArray(r) ? nameOf(r[0]) : undefined;
         if (name && typeof r[1] === 'string') docs.set(userName(name), r[1]);
     }
-    return { lean: typeof j.lean === 'string' ? j.lean : '', names, consts, decls, byName, axioms, docs };
+    const tex = new Map<string, string>();
+    for (const r of Array.isArray(j.tex) ? j.tex : []) {
+        const name = Array.isArray(r) ? nameOf(r[0]) : undefined;
+        if (name && typeof r[1] === 'string') tex.set(userName(name), r[1].slice(0, 20000));
+    }
+    return { lean: typeof j.lean === 'string' ? j.lean : '', names, consts, decls, byName, axioms, docs, tex };
 }
 
 /** Axiom names of a bit set. */

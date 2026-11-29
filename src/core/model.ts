@@ -34,7 +34,7 @@ export interface GNode {
     decl?: string;
     /** Lean: proved (theorem on standard axioms only), sorry (own), depends (sorry below), axiom (another axiom below). */
     proof?: 'proved' | 'sorry' | 'depends' | 'axiom';
-    /** Lean: axioms below other than propext, Classical.choice, Quot.sound. */
+    /** Lean: every axiom below it, statement and proof (`#print axioms`); kernel export only. */
     axioms?: string[];
 }
 

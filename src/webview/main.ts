@@ -10,6 +10,8 @@ import { drag } from 'd3-drag';
 import { select } from 'd3-selection';
 import { curveBasis, line } from 'd3-shape';
 import { zoom, zoomIdentity } from 'd3-zoom';
+import katex from 'katex';
+import { sourceTex } from '../core/leantex';
 import { cellId, cellRC, charRows, EdgePath, Grid, LabelSpan } from '../core/grid';
 import { ancestors, GNode, isContainer, NodeKey, visible } from '../core/model';
 import type { BoxNode } from '../core/boxes';
@@ -182,7 +184,13 @@ window.addEventListener('message', (ev) => {
         banner(m.text);
         status();
     } else if (m.type === 'hoverText') {
-        if (typeof m.key === 'string') hoverText.set(m.key, typeof m.code === 'string' && m.code ? String(m.code).slice(0, 2000) : null);
+        if (typeof m.key === 'string') {
+            hoverText.set(m.key, typeof m.code === 'string' && m.code ? String(m.code).slice(0, 3000) : null);
+            // Lean: source text as written; external constants used, hidden from the view
+            const names = (x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string').slice(0, 60) : []);
+            if (m.lang === 'lean') hoverLean.set(m.key, { tex: typeof m.tex === 'string' ? m.tex.slice(0, 20000) : undefined, hidden: m.hidden && typeof m.hidden === 'object'
+                ? { type: names(m.hidden.type), value: names(m.hidden.value), core: names(m.hidden.core) } : undefined });
+        }
         if (card && card.key === m.key) cardRender();
     } else if (m.type === 'note') {
         note = m.text ?? '';
@@ -432,7 +440,7 @@ function pageContext() {
     const tight = doc?.view.tight ?? style?.boxes.tight ?? true;
     const boxes = doc?.view.boxes ?? style?.boxes.enabled ?? true;
     document.body.setAttribute('data-vscode-context', JSON.stringify({ webviewSection: 'canvas', preventDefaultContextMenuItems: true,
-        unsaved: settings.untitled, tight, boxes, selected: selected.size > 0 }));
+        unsaved: settings.untitled, tight, boxes, selected: selected.size > 0, lean: isLeanView() }));
 }
 
 let sceneMemo: { key: string; scene: Scene; decisions: Decision[] } | undefined;
@@ -593,7 +601,7 @@ function render() {
         .attr('transform', (d) => `translate(${d.col * cw},${d.row * ch})`)
         .attr('data-vscode-context', (d) => JSON.stringify({
             webviewSection: sc.vg.nodes.get(d.key)?.collapsed ? 'collapsed' : 'node',
-            key: d.key, unit: vertexUnit(d.key), oneLayer: grows, preventDefaultContextMenuItems: true,
+            key: d.key, unit: vertexUnit(d.key), oneLayer: grows, lean: d.key.startsWith('lean:'), preventDefaultContextMenuItems: true,
         }));
     nodes.append('rect').attr('class', 'hit').attr('x', -2).attr('y', 0).attr('width', (d) => d.text.length * cw + 4).attr('height', ch).attr('rx', 2);
     nodes.append('text').attr('y', ch / 2).each(function (d) {
@@ -741,6 +749,14 @@ function viaOf(p: { from: NodeKey; to: NodeKey }): string | undefined {
 function implicitOf(p: { from: NodeKey; to: NodeKey }): string | undefined {
     return doc?.graph.edges.find((e) => e.from === p.from && e.to === p.to)?.implicit;
 }
+
+/** Lean uses (Options > Lean uses, toolbar): what each choice draws. */
+const LEAN_USES = {
+    source: 'Source references: constants named in each declaration\'s source text, from the .ilean files of lake build. A reference before the declaration\'s := counts as statement, after it as proof.',
+    kernel: 'Kernel terms: constants in each declaration\'s checked statement and proof term, from the .olean files of lake build (kernel export, setting gaffy.leanKernel), including lemmas chosen by tactics. Excludes instances, class projections, generated constants and Lean core.',
+};
+
+const isLeanView = () => !!doc && Object.keys(doc.graph.nodes).some((k) => k.startsWith('lean:'));
 
 /** Lean: part of the user's declaration a use sits in. */
 function partOf(p: { from: NodeKey; to: NodeKey }): 'type' | 'value' | undefined {
@@ -1011,6 +1027,8 @@ function labelClass(d: LabelSpan): string {
 // ---- hover card ----------------------------------------------------------------------------------
 /** Language-server hover code per vertex (null: none), asked once per session (host `hover`). */
 const hoverText = new Map<NodeKey, string | null>();
+/** Lean hover extras per vertex: external constants used, hidden from the view (type, value). */
+const hoverLean = new Map<NodeKey, { tex?: string; hidden?: { type: string[]; value: string[]; core: string[] } }>();
 let card: { key: NodeKey; d: LabelSpan; x: number; y: number } | undefined;
 let cardTimer: ReturnType<typeof setTimeout> | undefined;
 let cardNext: { d: LabelSpan; x: number; y: number } | undefined;   // card waiting for CARD_DELAY
@@ -1102,8 +1120,20 @@ function cardRender() {
     el.selectAll('*').remove();
     const code = hoverText.get(card.key);
     const name = scene.graph.nodes[card.key]?.name ?? '';
+    const lean = hoverLean.get(card.key);
     if (code === '') el.append('div').attr('class', 'sig').text('...');
-    else if (code) {
+    else if (code && lean) {
+        const math = doc?.view.leanMath;
+        if (math === 'kernel' && lean.tex) mathBlock(el, '', lean.tex, 'LaTeX from the checked statement');
+        else if (math === 'source' || math === 'kernel') {
+            const s = sourceTex(code);
+            mathBlock(el, s.head, s.tex, math === 'kernel' ? 'LaTeX from the source text (the checked statement needs the kernel export)' : 'LaTeX from the source text');
+        } else {
+            // Lean: lines as written, no signature layout
+            const sig = el.append('div').attr('class', 'sig lean');
+            for (const line of code.split('\n').slice(0, 40)) sig.append('div').text(visible(line) || ' ');
+        }
+    } else if (code) {
         const sig = el.append('div').attr('class', 'sig');
         for (const line of signatureLines(code, name)) {
             const row = sig.append('div');
@@ -1111,8 +1141,30 @@ function cardRender() {
         }
     }
     el.append('div').attr('class', 'meta').text(tooltip(card.d));
+    if (lean?.hidden) {
+        const theorem = scene.graph.nodes[card.key]?.decl === 'theorem';
+        const h = el.append('div').attr('class', 'meta hidden');
+        if (lean.hidden.type.length || lean.hidden.value.length) h.append('div').text('Mathlib and other dependencies used (hidden):');
+        if (lean.hidden.type.length) h.append('div').text(visible(`${theorem ? 'statement' : 'type'}: ${lean.hidden.type.join(', ')}`));
+        if (lean.hidden.value.length) h.append('div').text(visible(`${theorem ? 'proof' : 'value'}: ${lean.hidden.value.join(', ')}`));
+        if (lean.hidden.core.length) h.append('div').text(visible(`Lean core used (hidden): ${lean.hidden.core.join(', ')}`));
+    }
     el.style('display', 'block');
     cardPlace();
+}
+
+/**
+ * Lean statement as typeset mathematics: KaTeX (no `\\href`, `\\url`, `\\html...`: trust off), errors in place
+ * of a broken formula; `head` (keyword and name) as text above it, `note` below.
+ */
+function mathBlock(el: any, head: string, tex: string, note: string) {
+    const box = el.append('div').attr('class', 'sig math');
+    if (head) box.append('div').attr('class', 'mathhead').text(visible(head));
+    const m = box.append('div').attr('class', 'formula');
+    try {
+        katex.render(tex, m.node(), { throwOnError: false, displayMode: true, output: 'html', strict: 'ignore', trust: false, maxSize: 20, maxExpand: 1000 });
+    } catch (e) { m.text(visible(String((e as Error).message))); }
+    box.append('div').attr('class', 'mathnote').text(note);
 }
 
 /** Card below and right of the pointer, kept inside the window. */
@@ -1134,10 +1186,11 @@ function tooltip(d: LabelSpan): string {
     if (n.path) lines.push(`${n.path}${n.line !== undefined ? `:${n.line + 1}` : ''}`);
     if (lean) {
         const says: Record<string, string> = { proved: '∎ proved: standard axioms only (propext, Classical.choice, Quot.sound)', sorry: 'sorry in its own proof',
-            depends: 'sorry below it (in what it uses)', axiom: `axioms beyond the standard three: ${(n.axioms ?? []).join(', ')}` };
+            depends: 'sorry below it (in what it uses)', axiom: `axioms beyond the standard three: ${(n.axioms ?? []).filter((a) => !['propext', 'Classical.choice', 'Quot.sound'].includes(a)).join(', ')}` };
         const status = says[n.proof ?? ''];
         if (status) lines.push(status);
         else if (!n.decl) lines.push('status needs the kernel export (setting gaffy.leanKernel, trusted workspace)');
+        if (n.axioms?.length) lines.push(`axioms: ${n.axioms.join(', ')}`);
     }
     if (n.detail) lines.push(n.detail);
     if (v?.collapsed) lines.push(`${v.members} definitions, ${v.internal} internal calls`);
@@ -1145,9 +1198,6 @@ function tooltip(d: LabelSpan): string {
     if (hid) lines.push(`hidden: ${hid.map((k) => scene!.graph.nodes[k]?.name ?? k).join(', ')}`);
     const lv = scene!.rev.level.get(d.key);
     if (lv) lines.push(`${scene!.rev.allowed.get(d.key) === 'up' ? 'caller' : 'called'} level ${lv}`);
-    lines.push(doc!.view.arrange === 'grow'
-        ? 'Click >> to extend graph; > arrowhead to close graph path; Delete selection hides nodes'
-        : 'full:  Toolbar + - extend or close caller level; Delete selection hides nodes');
     if (doc!.view.lock[vertexUnit(d.key)]) lines.push('locked');
     return lines.map(visible).join('\n');
 }
@@ -1778,6 +1828,15 @@ function toolbar() {
             { label: 'call depth', title: 'caller levels (left), called levels (right)', text: true, act: () => {} },
             ...depthBtns('down'),
         ]),
+        // Lean views: uses drawn (Options > Lean uses), Lake dependencies (Options > Folders > external code)
+        ...(isLeanView() ? [
+            v.lean === 'checked'
+                ? { label: 'Using kernel terms', title: `${LEAN_USES.kernel}\nClick: source references`, act: () => commit((x) => { delete x.view.lean; }) }
+                : { label: 'Using source references', title: `${LEAN_USES.source}\nClick: kernel terms`, act: () => commit((x) => { x.view.lean = 'checked'; }) },
+            outside().external
+                ? { label: 'Hide Mathlib', title: 'hide Lake dependencies: Mathlib, Batteries, Aesop, ... (.lake/packages)', act: () => commit((x) => { x.view.external = false; }) }
+                : { label: 'Show Mathlib', title: 'show Lake dependencies: Mathlib, Batteries, Aesop, ... (.lake/packages)', act: () => commit((x) => { x.view.external = true; }) },
+        ] : []),
         { label: 'zoom fit', title: 'fit to window (0)', act: fit },
         // the expansion mode a click switches to (Options > Call Expansion)
         v.arrange === 'grow'
@@ -1796,12 +1855,16 @@ function toolbar() {
                 : 'draw only functions on call paths from one seed to another (the call depths set how far paths are searched); seeds always',
             on: !!v.between, act: toggleBetween },
         ] },
-        // Lean views: which uses the lines draw (host/lean.ts)
-        ...(Object.keys(doc!.graph.nodes).some((k) => k.startsWith('lean:')) ? [{ caption: 'Lean uses', radio: true, items: [
-            { label: 'Written (source)', title: 'names each declaration\'s source writes (.ilean files of lake build); statement or proof by position', on: v.lean !== 'checked',
-                act: () => commit((x) => { delete x.view.lean; }) },
-            { label: 'Checked (kernel)', title: 'constants of the checked statement and proof (kernel export, setting gaffy.leanKernel): also what tactics chose (simp lemmas); instances, generated and core constants left out',
-                on: v.lean === 'checked', act: () => commit((x) => { x.view.lean = 'checked'; }) },
+        // Lean views: which uses the lines draw (host/lean.ts); how the hover shows a statement
+        ...(isLeanView() ? [{ caption: 'Lean uses', radio: true, items: [
+            { label: 'Source references', title: LEAN_USES.source, on: v.lean !== 'checked', act: () => commit((x) => { delete x.view.lean; }) },
+            { label: 'Kernel terms', title: LEAN_USES.kernel, on: v.lean === 'checked', act: () => commit((x) => { x.view.lean = 'checked'; }) },
+        ] } as Section, { caption: 'Lean hover', radio: true, items: [
+            { label: 'Lean (as written)', title: 'the statement as written in the source', on: !v.leanMath, act: () => commit((x) => { delete x.view.leanMath; }) },
+            { label: 'LaTeX from source text', title: 'the statement as written, each symbol mapped to LaTeX (∀, ℝ, subscripts, exponents); names as written', on: v.leanMath === 'source',
+                act: () => commit((x) => { x.view.leanMath = 'source'; }) },
+            { label: 'LaTeX from checked statement', title: 'the statement the kernel checked, printed with structure (fractions, sums, integrals, implicit arguments left out); kernel export', on: v.leanMath === 'kernel',
+                act: () => commit((x) => { x.view.leanMath = 'kernel'; }) },
         ] } as Section] : []),
         ...(v.arrange !== 'grow' ? [{ caption: 'Call depth by', radio: true, items: (['shortest', 'longest'] as const).map((r) => ({
             label: r === 'shortest' ? 'Shortest call path' : 'Longest call path',

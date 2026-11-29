@@ -18,9 +18,11 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
     checkedUses, declAt, FLAG, spanAt, spansOf, IleanDecl, IleanModule, kindLabel, KernelData, moduleOfPath, parseIlean, parseKernel,
-    Part, partAt, scriptFor, statusOf, STANDARD_AXIOMS, axiomNames, toolchainDir, validModule, valueStart,
+    Part, partAt, scriptFor, statusOf, axiomNames, toolchainDir, validModule, valueStart,
 } from '../core/lean';
 import { externalPath } from '../core/langs';
+import { parseSteps, StepsData } from '../core/leansteps';
+import { docCitations, KnownRow, referencesByModule, Search } from '../core/leanknown';
 import { bodyHash, GEdge, GNode, NodeKey, plain } from '../core/model';
 import { viewScope } from './context';
 import { noLinks } from './safefs';
@@ -294,13 +296,13 @@ export class LeanProvider {
         const ci = k ? k.consts.get(k.byName.get(name) ?? -1) : undefined;
         const kd = k?.decls.get(name);
         const proof = k && ci ? statusOf(k, ci.kind, kd ? kd.axioms : ci.axioms, kd?.ownSorry ?? false) : undefined;
-        const odd = k && ci ? axiomNames(k, kd ? kd.axioms : ci.axioms).filter((a) => !STANDARD_AXIOMS.has(a)) : [];
+        const all = k && ci ? axiomNames(k, kd ? kd.axioms : ci.axioms) : [];
         const doc = k?.docs.get(name);
         acc[key] = {
             key, kind: acc[key]?.kind === 'class' ? 'class' : 'function', name: segs[segs.length - 1], qual: name, module, parent, uri, path: rel,
             line: d ? d.sel[0] : ci?.line ? ci.line - 1 : undefined, character: d ? d.sel[1] : undefined,
             hash, detail: doc ? doc.split('\n').find((l) => l.trim())?.trim().slice(0, 200) : undefined, external,
-            decl: kindLabel(ci), proof, axioms: odd.length ? odd : undefined,
+            decl: kindLabel(ci), proof, axioms: all.length ? all : undefined,
         };
         return key;
     }
@@ -386,23 +388,57 @@ export class LeanProvider {
         return this.node(pkg, module, d.name, acc, true);
     }
 
-    /** Statement as written: source from the declaration's start to its value (`:=`, `where`, `|`), at most 40 lines. */
-    async statement(key: NodeKey, n: GNode | undefined): Promise<string | undefined> {
+    /**
+     * Hover text of a declaration as written: a theorem's statement (start to its value, `:=`), any other
+     * declaration whole (a `def P : Prop := ...` holds its proposition in the value); docstring left out; at most 40
+     * lines. `hidden`: with external code left out, the external constants it uses by part (`mode`: as the view's uses).
+     */
+    async hover(key: NodeKey, n: GNode | undefined, mode: 'checked' | 'written', external: boolean, standard: boolean):
+        Promise<{ code?: string; tex?: string; hidden?: { type: string[]; value: string[]; core: string[] } }> {
         const at = await this.locate(key, n);
-        if (!at) return undefined;
+        if (!at) return {};
         const m = await this.ilean(at.pkg, at.module);
         const d = m?.decls.find((x) => x.name === at.name);
         const file = await this.sourceOf(at.pkg, at.module);
         const ls = file ? await this.fileLines(file) : undefined;
-        if (!d || !ls) return undefined;
-        const end = valueStart(ls, d) ?? { line: d.range[2], col: d.range[3] };
-        const last = Math.min(end.line, d.range[0] + 39);
-        const text = ls.slice(d.range[0], last + 1);
-        if (last === end.line) text[text.length - 1] = text[text.length - 1].slice(0, end.col);
-        // docstring lines left to the tooltip (detail)
-        let i = 0;
-        if (text[0]?.trimStart().startsWith('/--')) while (i < text.length && !text[i].includes('-/')) i++;
-        return text.slice(text[0]?.trimStart().startsWith('/--') ? i + 1 : 0).join('\n').trim().slice(0, 2000) || undefined;
+        let code: string | undefined;
+        if (d && ls) {
+            // first line after the docstring
+            let first = d.range[0];
+            if (ls[first]?.trimStart().startsWith('/--')) { while (first < d.range[2] && !ls[first].includes('-/')) first++; first++; }
+            const head = ls.slice(first, Math.min(d.range[2], first + 39) + 1);
+            const theorem = n?.decl ? n.decl === 'theorem'
+                : /^\s*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|nonrec|partial|unsafe)\s+)*(?:theorem|lemma)\b/.test(head.join('\n'));
+            const end = theorem ? valueStart(ls, d) : undefined;
+            const text = end && end.line >= first && end.line < first + 40 ? ls.slice(first, end.line + 1) : head;
+            if (end && text !== head) text[text.length - 1] = text[text.length - 1].slice(0, end.col);
+            code = text.join('\n').trimEnd().slice(0, 3000) || undefined;
+        }
+        const tex = at.pkg.kernel?.tex.get(at.name);
+        if (external && standard) return { code, tex };
+        // constants the view leaves out: Lake dependencies by part (external code off), Lean core (standard library off)
+        const hidden = { type: [] as string[], value: [] as string[], core: [] as string[] };
+        const k = at.pkg.kernel;
+        const kd = k?.decls.get(at.name);
+        const isCore = (module: string) => /^(Init|Std|Lean|Lake)(\.|$)/.test(module);
+        const add = (name: string, module: string | undefined, part: Part) => {
+            if (!module || at.pkg.own.has(module)) return;
+            const core = isCore(module);
+            if (core ? standard && external : external) return;
+            const l = core ? hidden.core : hidden[part];
+            if (!l.includes(name) && l.length < 60) l.push(name);
+        };
+        if (mode === 'checked' && k && kd) {
+            for (const u of checkedUses(k, kd, FLAG.instance | FLAG.classProjection | FLAG.generated)) add(u.name, k.consts.get(k.byName.get(u.name) ?? -1)?.module, u.part);
+        } else if (m && d && ls) {
+            const start = valueStart(ls, d);
+            for (const u of m.uses.get(at.name) ?? []) {
+                const c = k ? k.consts.get(k.byName.get(u.target) ?? -1) : undefined;
+                if (c && c.flags & (FLAG.generated | FLAG.instance)) continue;
+                add(u.target, u.module, partAt(start, u.line, u.col));
+            }
+        }
+        return { code, tex, hidden: hidden.type.length || hidden.value.length || hidden.core.length ? hidden : undefined };
     }
 
     /** Uses of a declaration: checked (kernel export) when the view asks and the export is ready, else written. */
@@ -595,6 +631,145 @@ export class LeanProvider {
         if (!fp) fp = await this.fingerprint(pkg, script);
         pkg.kernelRun = this.run(pkg, script, cache, meta, fp).finally(() => { pkg.kernelRun = undefined; });
         return pkg.kernel;
+    }
+
+    /** Package options for checking a file: `leanOptions` of the lakefile, `-D` and `--tstack` of `moreLeanArgs`. */
+    private async leanOptions(pkg: Pkg): Promise<{ opts: string[]; args: string[] }> {
+        const toml = await fs.readFile(path.join(pkg.root, 'lakefile.toml'), 'utf8').catch(() => '');
+        const lean = await fs.readFile(path.join(pkg.root, 'lakefile.lean'), 'utf8').catch(() => '');
+        const opts: string[] = [], args: string[] = [];
+        const ok = (k: string, v: string) => /^[A-Za-z_][\w.]*$/.test(k) && /^[\w.-]+$/.test(v);
+        const sec = /^\s*\[leanOptions\]\s*$([\s\S]*?)(?=^\s*\[|(?![\s\S]))/m.exec(toml)?.[1] ?? '';
+        for (const m of sec.matchAll(/^\s*([\w.]+)\s*=\s*"?([^"\n#]*?)"?\s*$/gm)) if (ok(m[1], m[2])) opts.push(`opt:${m[1]}=${m[2]}`);
+        for (const m of lean.matchAll(/⟨`([\w.]+),\s*([\w.-]+)⟩/g)) if (ok(m[1], m[2])) opts.push(`opt:${m[1]}=${m[2]}`);
+        const more = /moreLeanArgs\s*(?:=|:=)\s*#?\[([^\]]*)\]/.exec(toml + lean)?.[1] ?? '';
+        for (const m of more.matchAll(/"([^"]*)"/g)) {
+            if (/^--tstack=\d+$/.test(m[1])) args.push(m[1]);
+            const d = /^-D([\w.]+)=([\w.-]+)$/.exec(m[1]);
+            if (d) opts.push(`opt:${d[1]}=${d[2]}`);
+        }
+        return { opts, args };
+    }
+
+    /**
+     * Tactic steps of a declaration: its file checked again in memory by lean/v<x.y>/GaffySteps.lean (trusted
+     * workspace), goals before and after each step. Seconds to minutes: the imports load, the whole file is checked.
+     */
+    async steps(key: NodeKey, n: GNode | undefined): Promise<{ data: StepsData; at: { name: string; module: string; path: string; line?: number } }> {
+        const at = await this.locate(key, n);
+        if (!at) throw new Error('not a Lean declaration of a package');
+        if (!vscode.workspace.isTrusted) throw new Error('proof steps need a trusted workspace (lake runs the package configuration)');
+        const m = await this.ilean(at.pkg, at.module);
+        const d = m?.decls.find((x) => x.name === at.name);
+        const file = await this.sourceOf(at.pkg, at.module);
+        if (!d || !file) throw new Error(`${at.name}: no build output or source`);
+        const dir = this.scriptsDir();
+        const pick = dir ? scriptFor(at.pkg.toolchain, await fs.readdir(dir).catch(() => [] as string[])) : undefined;
+        if (!dir || !pick) throw new Error(`no Lean step script for ${at.pkg.toolchain}`);
+        const lake = await this.lake();
+        if (!lake) throw new Error('lake not found (PATH, ~/.elan/bin)');
+        if (!validModule(at.module)) throw new Error(`module name ${at.module}`);
+        const { opts, args } = await this.leanOptions(at.pkg);
+        const tmp = path.join(os.tmpdir(), `gaffy-steps-${process.pid}-${Date.now()}.json`);
+        const script = path.join(dir, pick.dir, 'GaffySteps.lean');
+        await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, cancellable: true,
+            title: `gaffy: proof steps of ${at.name}` }, (progress, token) => new Promise<void>((resolve, reject) => {
+            const child = spawn(lake, ['env', 'lean', ...args, '--run', script, tmp, file, at.module, String(d.range[0] + 1), String(d.range[2] + 1), ...opts],
+                { cwd: at.pkg.root, stdio: ['ignore', 'ignore', 'pipe'] });
+            let err = '';
+            child.stderr.on('data', (b: Buffer) => {
+                err = (err + b.toString()).slice(-4000);
+                const line = err.trim().split('\n').pop() ?? '';
+                if (line.startsWith('gaffy: ')) progress.report({ message: line.slice(7).slice(0, 120) });
+            });
+            token.onCancellationRequested(() => child.kill());
+            child.on('error', reject);
+            child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(token.isCancellationRequested ? 'cancelled'
+                : `step export failed (exit ${code}): ${err.trim().split('\n').slice(-3).join(' | ').slice(0, 400)}`))));
+        }));
+        try {
+            return { data: parseSteps(await fs.readFile(tmp, 'utf8')), at: { name: at.name, module: at.module, path: this.rel(at.pkg, file).rel, line: d.sel[0] } };
+        } finally { await fs.rm(tmp, { force: true }).catch(() => undefined); }
+    }
+
+    /** Theorems of a known-results report: those of the view, or all of the package; candidates for the search. */
+    async knownPlan(nodes: GNode[], all: boolean): Promise<{ pkg: Pkg; theorems: string[]; candidates: Set<string> } | undefined> {
+        const first = nodes.find((n) => LeanProvider.isKey(n.key) && !!n.qual && n.kind !== 'module' && !n.external);
+        const at = first && (await this.locate(first.key, first));
+        if (!at) return undefined;
+        const k = await this.kernelFor(at.pkg, true);
+        if (!k) throw new Error('the known-results report needs the kernel export (running, untrusted workspace, or gaffy.leanKernel off)');
+        const own = (m?: string) => !!m && at.pkg.own.has(m);
+        const names = all ? [...k.decls.keys()] : nodes.filter((n) => LeanProvider.isKey(n.key) && !n.external).map((n) => n.qual);
+        const theorems: string[] = [];
+        const candidates = new Set<string>();
+        for (const name of new Set(names)) {
+            const d = k.decls.get(name);
+            const c = k.consts.get(k.byName.get(name) ?? -1);
+            if (!d || !c || c.kind !== 0 || !own(c.module)) continue;
+            theorems.push(name);
+            if (!name.startsWith('_private') && ![...d.type].some((i) => own(k.consts.get(i)?.module))) candidates.add(name);
+        }
+        return { pkg: at.pkg, theorems, candidates };
+    }
+
+    /**
+     * Known-results rows (core/leanknown.ts): library search of the candidates by lean/v<x.y>/GaffyKnown.lean with the
+     * dependencies imported and no project module (trusted workspace), citations from docstrings and REFERENCES.md.
+     */
+    async known(plan: { pkg: Pkg; theorems: string[]; candidates: Set<string> }, heartbeats: number): Promise<{ rows: KnownRow[]; seconds: number }> {
+        const { pkg } = plan;
+        const k = pkg.kernel!;
+        if (!vscode.workspace.isTrusted) throw new Error('the library search needs a trusted workspace');
+        const dir = this.scriptsDir();
+        const pick = dir ? scriptFor(pkg.toolchain, await fs.readdir(dir).catch(() => [] as string[])) : undefined;
+        const lake = await this.lake();
+        if (!dir || !pick || !lake) throw new Error('no Lean search script for this toolchain, or lake not found');
+        const refs = referencesByModule(await fs.readFile(path.join(pkg.root, 'REFERENCES.md'), 'utf8').catch(() => ''));
+        const tc = this.toolchainRoot(pkg.toolchain);
+        const imports: string[] = [];
+        for (const [r, d] of pkg.roots) if (d !== pkg.root && d !== tc && validModule(r) && (await exists(path.join(d, '.lake', 'build', 'lib', 'lean', `${r}.olean`)))) imports.push(r);
+        const moduleOf = (n: string) => k.consts.get(k.byName.get(n) ?? -1)?.module ?? '';
+        const items = [...plan.candidates].map((name) => ({ olean: path.join(pkg.build, moduleOf(name).split('.').join(path.sep) + '.olean'), name }));
+        const results = new Map<string, { result: Search; by: string[] }>();
+        const t0 = Date.now();
+        if (items.length) {
+            const tmpIn = path.join(os.tmpdir(), `gaffy-known-${process.pid}-${Date.now()}.in.json`);
+            const tmpOut = tmpIn.replace(/\.in\.json$/, '.out.json');
+            await fs.writeFile(tmpIn, JSON.stringify({ imports, heartbeats, items }));
+            const script = path.join(dir, pick.dir, 'GaffyKnown.lean');
+            try {
+                await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, cancellable: true,
+                    title: `gaffy: library search of ${items.length} statements (${path.basename(pkg.root)})` }, (progress, token) => new Promise<void>((resolve, reject) => {
+                    const child = spawn(lake, ['env', 'lean', '--run', script, tmpIn, tmpOut], { cwd: pkg.root, stdio: ['ignore', 'ignore', 'pipe'] });
+                    let err = '';
+                    child.stderr.on('data', (b: Buffer) => {
+                        err = (err + b.toString()).slice(-4000);
+                        const line = err.trim().split('\n').pop() ?? '';
+                        if (line.startsWith('gaffy: ')) progress.report({ message: line.slice(7).slice(0, 120) });
+                    });
+                    token.onCancellationRequested(() => child.kill());
+                    child.on('error', reject);
+                    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(token.isCancellationRequested ? 'cancelled'
+                        : `library search failed (exit ${code}): ${err.trim().split('\n').slice(-3).join(' | ').slice(0, 400)}`))));
+                }));
+                const j = JSON.parse(await fs.readFile(tmpOut, 'utf8')) as { results?: { name?: unknown; result?: unknown; by?: unknown }[] };
+                for (const r of j.results ?? []) {
+                    if (typeof r.name !== 'string') continue;
+                    const res = (['found', 'not found', 'timeout', 'error'] as Search[]).includes(r.result as Search) ? r.result as Search : 'error';
+                    results.set(r.name, { result: res, by: Array.isArray(r.by) ? r.by.filter((x): x is string => typeof x === 'string').slice(0, 8) : [] });
+                }
+            } finally {
+                await fs.rm(tmpIn, { force: true }).catch(() => undefined);
+                await fs.rm(tmpOut, { force: true }).catch(() => undefined);
+            }
+        }
+        const rows = plan.theorems.map((name) => {
+            const r = results.get(name);
+            return { name, module: moduleOf(name), projectStatement: !plan.candidates.has(name), search: r?.result ?? 'skipped',
+                by: r?.by ?? [], docCites: docCitations(k.docs.get(name)), moduleCites: refs.get(moduleOf(name)) ?? [] } as KnownRow;
+        });
+        return { rows, seconds: (Date.now() - t0) / 1000 };
     }
 
     private async lake(): Promise<string | undefined> {

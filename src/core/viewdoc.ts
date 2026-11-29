@@ -72,6 +72,7 @@ export interface ViewSpec {
     save?: boolean;                          // file saved after every change, whatever gaffy.autoSave says (script views)
     between?: boolean;                       // drawn: only functions on call paths between seeds (scene.ts `onPaths`)
     lean?: 'checked';                        // Lean uses: checked (kernel export); default written (`.ilean`); host/lean.ts
+    leanMath?: 'source' | 'kernel';          // Lean hover: LaTeX from the source text or the checked statement; default Lean text
     pinned?: NodeKey[];                      // grow: functions shown without an opener (the paths left by `between` off)
     joins?: NodeKey[];                       // seeds added to a view: closed until a side opens, drawn with the call paths to the other seeds
     rules?: RuleConfig;                      // rule switches, alternatives, parameters over style.json `rules` (rules.ts)
@@ -183,6 +184,7 @@ export function parseDoc(text: string, fallbackName = 'view'): ViewDoc {
     if (v.save === true) view.save = true;
     if (v.between === true) view.between = true;
     if (v.lean === 'checked') view.lean = 'checked';
+    if (v.leanMath === 'source' || v.leanMath === 'kernel') view.leanMath = v.leanMath;
     if (typeof v.live === 'string' && /^[0-9a-f]{8,40}$/.test(v.live)) view.live = v.live;
     if (typeof v.external === 'boolean') view.external = v.external;
     if (typeof v.stdlib === 'boolean') view.stdlib = v.stdlib;

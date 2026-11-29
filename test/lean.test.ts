@@ -1,6 +1,10 @@
 // Lean 4 data (core/lean.ts): .ilean parsing, value start, kernel export, proof status, script choice; Lean labels and
 // arrowheads (labels.ts, grid.ts). Made-up declarations.
+import katex from 'katex';
 import { describe, expect, it } from 'vitest';
+import { sourceTex } from '../src/core/leantex';
+import { goalTex, parseSteps, stepList, stepsMarkdown } from '../src/core/leansteps';
+import { classOf, docCitations, knownMarkdown, referencesByModule } from '../src/core/leanknown';
 import { toText } from '../src/core/grid';
 import { nodeLabel } from '../src/core/labels';
 import {
@@ -172,3 +176,70 @@ describe('Lean labels and arrowheads', () => {
         expect([...sc.grid.kinds.values()]).toContain('sorry');
     });
 });
+
+describe('LaTeX from source text', () => {
+    const render = (tex: string) => katex.renderToString(tex, { throwOnError: true, strict: 'ignore' });
+    it('maps symbols, names, subscripts and exponents; keeps rows; output renders', () => {
+        const r = sourceTex('/-- doc -/\nlemma Zoinks.magoo {M} (hβ : 1 / 2 < β) (x₁ : ℝ) :\n    ∀ᶠ t in atTop, ‖f t‖ ≤ x₁ ^ (β - 1) ∧ χ.IsPrimitive -- note');
+        expect(r.head).toBe('lemma Zoinks.magoo');
+        expect(r.tex).toContain('\\mathbb{R}');
+        expect(r.tex).toContain('x_{1}');
+        expect(r.tex).toContain('^{(\\beta  - 1)}');
+        expect(r.tex).toContain('\\forall^{\\mathrm{f}}');
+        expect(r.tex).toContain('\\operatorname{h\\beta{}}');
+        expect(r.tex).toContain(' \\\\ ');
+        expect(r.tex).not.toContain('note');
+        expect(() => render(r.tex)).not.toThrow();
+        const d = sourceTex('def Zoinks.P : Prop :=\n  ∀ (N : ℕ) [NeZero N], ∃ n, n = N % 2 ∧ {x | x ∈ s} ⊆ t');
+        expect(d.head).toBe('def Zoinks.P');
+        expect(() => render(d.tex)).not.toThrow();
+    });
+    it('reads the LaTeX of the kernel export', () => {
+        const k = parseKernel(KERNEL.replace('"docs":[', '"tex": [[2, "\\\\forall n : \\\\mathbb{N},\\\\ n = n"]], "docs":['));
+        expect(k.tex.get('Zoinks.magoo')).toBe('\\forall n : \\mathbb{N},\\ n = n');
+    });
+});
+
+describe('proof steps', () => {
+    const STEPS = JSON.stringify({ gaffy: 'lean-steps', format: 1, file: 'src/Moo/Zoinks.lean', module: 'Moo.Zoinks', messages: [], steps: [
+        { line: 5, col: 25, endLine: 5, endCol: 27, tactic: 'by', before: ['n : ℕ\n⊢ shoo n = doo n'], after: [] },
+        { line: 6, col: 2, endLine: 6, endCol: 15, tactic: 'rw [scoobie]', before: ['n : ℕ\n⊢ shoo n = doo n'], after: ['inst✝ : Fact (1 < 2)\nn : ℕ\n⊢ doo n = doo n'] },
+        { line: 6, col: 14, endLine: 6, endCol: 15, tactic: ']', before: ['n : ℕ\n⊢ doo n = doo n'], after: [] },
+        { line: 7, col: 2, endLine: 7, endCol: 6, tactic: 'simp', before: ['n : ℕ\n⊢ doo n = doo n'], after: [] },
+    ] });
+    it('starting goal from `by`, punctuation steps dropped, Markdown with Lean and LaTeX blocks that render', () => {
+        const d = parseSteps(STEPS);
+        const l = stepList(d);
+        expect(l.start).toEqual(['n : ℕ\n⊢ shoo n = doo n']);
+        expect(l.steps.map((s) => s.tactic)).toEqual(['rw [scoobie]', 'simp']);
+        const md = stepsMarkdown({ name: 'Zoinks.magoo', kind: 'theorem', path: 'src/Moo/Zoinks.lean', line: 4, statement: 'theorem Zoinks.magoo (n : ℕ) : shoo n = doo n' }, d);
+        expect(md).toContain('## Step 1: line 6');
+        expect(md).toContain('Goals after: none (this branch is proved).');
+        const g = goalTex('inst✝ : Fact (1 < 2)\nn : ℕ\nx✝³ : ℤˣ\n⊢ doo n = doo n');
+        expect(g).not.toContain('Fact');
+        expect(g).toContain('\\vdash');
+        for (const b of [...md.matchAll(/\$\$\n([\s\S]*?)\n\$\$/g)].map((m) => m[1]).concat([g.slice(3, -3)])) {
+            expect(() => katex.renderToString(b, { throwOnError: true, strict: 'ignore' })).not.toThrow();
+        }
+        expect(() => parseSteps('{"gaffy": "lean-steps", "format": 2}')).toThrow();
+    });
+});
+
+describe('known-results report', () => {
+    it('citations from docstrings and REFERENCES.md; classes in order', () => {
+        expect(docCitations('Lemma 4.1 of Alon–Shapira (2003); see arXiv:2101.01234 and [Ser73].')).toEqual(expect.arrayContaining(['Lemma 4.1', 'arXiv:2101.01234', '[Ser73]']));
+        expect(docCitations('The columns are orthonormal.')).toEqual([]);
+        const refs = referencesByModule('| citation | state | files |\n|---|---|---|\n| J. Doe, On shoo | found | `Lib/Moo/Zoinks`, `New/Doo` |\n');
+        expect(refs.get('Lib.Moo.Zoinks')).toEqual(['J. Doe, On shoo']);
+        expect(refs.get('New.Doo')).toEqual(['J. Doe, On shoo']);
+        const row = (o: object) => ({ name: 'Zoinks.magoo', module: 'Lib.Moo.Zoinks', projectStatement: false, search: 'not found' as const, by: [], docCites: [], moduleCites: [], ...o });
+        expect(classOf(row({ search: 'found', by: ['two_mul'] }))).toBe('dependency');
+        expect(classOf(row({ moduleCites: ['J. Doe'] }))).toBe('cited');
+        expect(classOf(row({ projectStatement: true, search: 'skipped' }))).toBe('project');
+        expect(classOf(row({}))).toBe('neither');
+        const md = knownMarkdown('moo', 'View x', [row({ search: 'found', by: ['two_mul'] }), row({ name: 'Zoinks.doo' })], 100, 12);
+        expect(md).toContain('| A dependency proves the statement directly (library search found a lemma) | 1 |');
+        expect(md).toContain('found: `two_mul`');
+    });
+});
+

@@ -100,6 +100,9 @@ src/core/             TypeScript, no VS Code API: runs in the host (export), the
   langs.ts, textcalls.ts  language rules; calls found in text for shader languages
   weblinks.ts           git remote -> https web base; file links at a commit (GitHub, GitLab, Bitbucket)
   lean.ts               Lean: .ilean and kernel export parsing, value start, proof status, export script per toolchain
+  leantex.ts            Lean source text -> LaTeX, symbol by symbol (hover: LaTeX from source text)
+  leansteps.ts          Lean proof steps (GaffySteps.lean output) -> Markdown with Lean and LaTeX blocks
+  leanknown.ts          Lean known-results report: citations (docstrings, REFERENCES.md), classes, Markdown
 src/host/             extension host: Node.js, VS Code API
   extension.ts          activate(): registers the editor and commands, watches saves and renames
   editor.ts             custom text editor: one Session per open view; webview messages; language-server queue
@@ -121,7 +124,9 @@ src/host/             extension host: Node.js, VS Code API
 src/webview/main.ts   webview: D3 rendering, interaction, toolbar and options
 src/webview/dbgpanel.ts  layout debugging panel: Rules, Actions (running log), Calls (how each call line is drawn)
 test/                 vitest tests, fixtures, golden text renders
-lean/v4.35/            kernel export GaffyDeps.lean per Lean version (kept per version; newest older one for a newer toolchain); lean-toolchain pins the editor check
+lean/v4.35/            per Lean version (kept per version; newest older one for a newer toolchain); lean-toolchain pins the editor check:
+                         GaffyDeps.lean kernel export with statements as LaTeX (GaffyTex), GaffySteps.lean tactic steps of one
+                         declaration, GaffyKnown.lean library search of statements without the project's modules
 scripts/preview.mjs   browser preview of the webview with fixtures and simulated steps (GAFFY_PREVIEW_FILE=<view> for any view file; steps=…, trace=1)
 scripts/heuristics.ts the layout heuristics as a graph: writes docs/heuristics.md and docs/heuristics.gaffy (`npm run heuristics`)
 scripts/ordering.ts   every function that changes what is shown or where: writes docs/ordering.md (`npm run heuristics`)
@@ -176,6 +181,8 @@ Threat model: a workspace or a `.gaffy` file comes from someone else (a cloned r
 | Settings from the workspace | `package.json` lists `gaffy.trace`, `gaffy.exclude` and `gaffy.style` as restricted configurations: in an untrusted workspace VS Code reads them from user settings only. Globs match in linear time (`globMatcher`, no regular expression to backtrack); style numbers are clamped to the ranges of `schemas/style.schema.json` (`boundedStyle`). |
 | View files | `parseDoc` keeps strings in lists, drops special keys and values of the wrong type in keyed records, bounds offsets to ±1000 and locks to [0, 2000] cells; routing searches grids up to 10⁶ cells and draws larger ones with fallback lines, so a crafted file cannot allocate gigabytes. |
 | Lean kernel export | `lake env lean --run <extension>/lean/v<x.y>/GaffyDeps.lean <cache file> <modules>` in the Lake package folder: trusted workspace only (Lake evaluates the package configuration), package inside a workspace folder, no shell, module names checked (`validModule`); `lake` from `PATH` or `~/.elan/bin`. Reads `.olean` files, writes only the cache file under `.baggy/gaffy/cache/lean/` (`noLinks`). `.ilean` and export data: labels set as text, status values from a fixed set. |
+| Lean steps and search | `lake env lean --run .../GaffySteps.lean` (one file checked again in memory: options from the lakefile, `-D` and `--tstack` of `moreLeanArgs` only, values `[\w.-]+`) and `.../GaffyKnown.lean` (dependency roots imported, statements read from `.olean` files): trusted workspace only, no shell, input and output in the system temporary folder; results written as Markdown under `.baggy/gaffy/` (`noLinks`). |
+| KaTeX | Lean hover formulas from the source text or the export: `trust: false` (no `\href`, `\url`, `\html...`), `maxSize`, `maxExpand`; errors render in place. Stylesheet and woff2 fonts from `dist/katex/` (webview resources). |
 | Export | Writes only under the project's `.baggy/gaffy/`; file names keep `[A-Za-z0-9_.-]`; HTML text and attributes are escaped (`&`, `<`, `>`, `"`, `'`); links are paths relative to `.baggy/gaffy/` and start with `./` or `../`, so no first segment reads as a scheme; with `gaffy.exportWebLinks`, links are `https://` URLs built from the origin remote (`src/core/weblinks.ts`): credentials dropped, other schemes and local remotes refused, path segments URI-encoded. |
 | Dependencies | Shipped: the D3 modules in `dist/webview.js` (`npm audit --omit=dev`: 0 vulnerabilities). Development only (vitest, vsce): findings in `npm audit` that do not reach the package. |
 
@@ -211,7 +218,7 @@ Trace reader: `tools/gaffy-trace.mjs` prints control, zero-width and bidirection
 | `gaffy.saveViews` | false | Autosave Graphs: new views written to `.baggy/gaffy/`, saved after each change. Off: closing an unsaved view discards it (hot exit keeps it across window reloads) |
 | `gaffy.trace` | false | view change log, undo and redo included, in `.baggy/gaffy/trace/<view>.jsonl`: event, target, grid cell, acting functions, changed fields, moved labels and boxes; trusted workspaces only. Reader: `node tools/gaffy-trace.mjs <file>` (this repository) |
 | `gaffy.exclude` | none | globs of folders and files kept off screen (for example `"**/tests/**"`); Options > Folders includes them again per view |
-| `gaffy.includeExternal` | false | new views: show external code (Options > Folders per view): installed packages (site-packages, node_modules), stubs, system headers, build output, wasm-pack glue; new Lean views: on (Mathlib, `.lake/packages`) |
+| `gaffy.includeExternal` | false | new views: show external code (Options > Folders per view): installed packages (site-packages, node_modules), stubs, system headers, build output, wasm-pack glue; Lean: Lake dependencies (Mathlib, `.lake/packages`) |
 | `gaffy.includeStandardLibrary` | false | new views, with external code: builtins and standard library (Python typeshed `stdlib`, `pythonX.Y`; Rust core, alloc, std; C++ standard headers; TypeScript `lib.*.d.ts`); off: installed packages only; drawn without the language server |
 | `gaffy.exportWebLinks` | false | Save as Text: .md links point to the origin remote at the current commit (valid once pushed); off: relative to `.baggy/gaffy/` |
 | `gaffy.leanKernel` | true | Lean, trusted workspaces: kernel export once per package build, cached in `.baggy/gaffy/cache/lean/` (status ∎ and sorry, kinds, checked uses) |

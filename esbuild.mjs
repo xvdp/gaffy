@@ -16,6 +16,14 @@ const configs = [
         platform: 'browser', format: 'iife', target: 'es2022' },
 ];
 
+// KaTeX stylesheet and woff2 fonts for the webview (Lean hover): dist/katex/; other font formats dropped from the CSS
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+const kx = 'node_modules/katex/dist';
+mkdirSync('dist/katex/fonts', { recursive: true });
+writeFileSync('dist/katex/katex.min.css', readFileSync(`${kx}/katex.min.css`, 'utf8')
+    .replace(/,url\(fonts\/[^)]+\.(?:woff|ttf)\) format\("(?:woff|truetype)"\)/g, ''));
+for (const f of readdirSync(`${kx}/fonts`)) if (f.endsWith('.woff2')) copyFileSync(`${kx}/fonts/${f}`, `dist/katex/fonts/${f}`);
+
 if (watch) {
     for (const c of configs) (await esbuild.context(c)).watch();
 } else {
