@@ -76,7 +76,9 @@ export async function extendGraph(
         const other: 'in' | 'out' = dir === 'out' ? 'in' : 'out';
         const mine = (e: GEdge) => (dir === 'out' ? e.from === key : e.to === key);
         const otherSaw = (e: GEdge) => e.seen === other || e.seen === 'both';
-        const hit = opts.mode !== 'fresh' ? opts.cache?.get(key, dir) : undefined;
+        // Lean answers read the package's build output (host/lean.ts): no call cache
+        const cache = key.startsWith('lean:') ? undefined : opts.cache;
+        const hit = opts.mode !== 'fresh' ? cache?.get(key, dir) : undefined;
         if (hit) {
             for (const [k, n] of Object.entries(hit.nodes)) if (!Object.hasOwn(nodes, k)) nodes[k] = n;
             es = hit.edges;
@@ -105,7 +107,7 @@ export async function extendGraph(
                 const kept = edges.filter((e) => e.via && (dir === 'out' ? e.from === key : e.to === key) && !es!.some((x) => x.from === e.from && x.to === e.to));
                 es = es.concat(kept);
                 partial.push({ key, dir });
-            } else opts.cache?.put(key, dir, es, nodes, total);
+            } else cache?.put(key, dir, es, nodes, total);
         }
         asked++;
         const now = new Set(es.map((e) => `${e.from}\u0000${e.to}`));

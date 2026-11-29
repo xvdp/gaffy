@@ -71,6 +71,7 @@ export interface ViewSpec {
     stdlib?: boolean;                        // with external code, the standard library; default: gaffy.includeStandardLibrary
     save?: boolean;                          // file saved after every change, whatever gaffy.autoSave says (script views)
     between?: boolean;                       // drawn: only functions on call paths between seeds (scene.ts `onPaths`)
+    lean?: 'checked';                        // Lean uses: checked (kernel export); default written (`.ilean`); host/lean.ts
     pinned?: NodeKey[];                      // grow: functions shown without an opener (the paths left by `between` off)
     joins?: NodeKey[];                       // seeds added to a view: closed until a side opens, drawn with the call paths to the other seeds
     rules?: RuleConfig;                      // rule switches, alternatives, parameters over style.json `rules` (rules.ts)
@@ -181,6 +182,7 @@ export function parseDoc(text: string, fallbackName = 'view'): ViewDoc {
     if (v.static === true) view.static = true;
     if (v.save === true) view.save = true;
     if (v.between === true) view.between = true;
+    if (v.lean === 'checked') view.lean = 'checked';
     if (typeof v.live === 'string' && /^[0-9a-f]{8,40}$/.test(v.live)) view.live = v.live;
     if (typeof v.external === 'boolean') view.external = v.external;
     if (typeof v.stdlib === 'boolean') view.stdlib = v.stdlib;
@@ -209,9 +211,10 @@ export function serializeDoc(doc: ViewDoc): string {
 /**
  * Builtin and standard-library paths, keyed by `externalPath` (langs.ts): Python typeshed `stdlib/`, `pythonX.Y/`
  * (nested `site-packages` keys from `site-packages/`), Rust `library/` (core, alloc, std), TypeScript
- * `.../typescript/lib/lib.*.d.ts`, C++ `include/c++/`. External nodes only: workspace folders may share these names.
+ * `.../typescript/lib/lib.*.d.ts`, C++ `include/c++/`, Lean core `lean/Init/` (and Std, Lean, Lake). External nodes only:
+ * workspace folders may share these names.
  */
-const STANDARD = /^(stdlib|python\d+(\.\d+)?)\/|^library\/|(^|\/)typescript\/lib\/lib\.[^/]*\.d\.ts$|^include\/c\+\+\//;
+const STANDARD = /^(stdlib|python\d+(\.\d+)?)\/|^library\/|(^|\/)typescript\/lib\/lib\.[^/]*\.d\.ts$|^include\/c\+\+\/|^lean\/(Init|Std|Lean|Lake)\//;
 export const isStandard = (path: string | undefined): boolean => !!path && STANDARD.test(path);
 
 /** Workspace-relative folder filter: `view.exclude` always; `gaffy.exclude` globs unless `view.include` covers it. */

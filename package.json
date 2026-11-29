@@ -2,7 +2,7 @@
   "name": "gaffy",
   "displayName": "gaffy",
   "description": "Persistent, manipulable call graphs on a character grid, rendered with D3",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "publisher": "xvdp",
   "license": "Apache-2.0",
   "repository": {
@@ -60,7 +60,7 @@
         "gaffy.includeExternal": {
           "type": "boolean",
           "default": false,
-          "description": "Show external code (installed packages, system headers, build output, wasm-pack glue). Options > Settings in a view toggles it; turning it on asks the language server again."
+          "description": "Show external code (installed packages, system headers, build output, wasm-pack glue). Options > Settings in a view toggles it; turning it on asks the language server again. New Lean views: on (Mathlib)."
         },
         "gaffy.includeStandardLibrary": {
           "type": "boolean",
@@ -71,6 +71,11 @@
           "type": "boolean",
           "default": false,
           "description": "Autosave Graphs: a new view is written to .baggy/gaffy/ at once and every view is saved after each change. Off: a new view opens unsaved (bound to its .baggy/gaffy/ path); right click > Save writes it, closing it without saving discards it, and edits wait for Save. A view file with \"save\": true (written by a script) saves after each change either way. The canvas menu, Options > File > Autosave Graphs and this setting change the same value; changes from a view go to the workspace settings."
+        },
+        "gaffy.leanKernel": {
+          "type": "boolean",
+          "default": true,
+          "description": "Lean: in trusted workspaces, run gaffy's kernel export (lake env lean --run) once per build of a Lake package, cached in .baggy/gaffy/cache/lean/: proof status (∎ proved, sorry), declaration kinds, checked uses (Options > Lean uses). Reads .olean files, builds nothing. Off: written uses from .ilean files only."
         },
         "gaffy.exportWebLinks": {
           "type": "boolean",
@@ -426,17 +431,17 @@
       "editor/context": [
         {
           "command": "gaffy.graphCallers",
-          "when": "editorHasCallHierarchyProvider || resourceExtname =~ /^\\.(glsl|vert|frag|geom|comp|tesc|tese|rgen|rint|rahit|rchit|rmiss|rcall|mesh|task|hlsl|hlsli|fx|fxh|slang|slangh|wgsl|metal)$/",
+          "when": "editorHasCallHierarchyProvider || resourceExtname =~ /^\\.(glsl|vert|frag|geom|comp|tesc|tese|rgen|rint|rahit|rchit|rmiss|rcall|mesh|task|hlsl|hlsli|fx|fxh|slang|slangh|wgsl|metal|lean)$/",
           "group": "0_navigation@5"
         },
         {
           "command": "gaffy.graphCalled",
-          "when": "editorHasCallHierarchyProvider || resourceExtname =~ /^\\.(glsl|vert|frag|geom|comp|tesc|tese|rgen|rint|rahit|rchit|rmiss|rcall|mesh|task|hlsl|hlsli|fx|fxh|slang|slangh|wgsl|metal)$/",
+          "when": "editorHasCallHierarchyProvider || resourceExtname =~ /^\\.(glsl|vert|frag|geom|comp|tesc|tese|rgen|rint|rahit|rchit|rmiss|rcall|mesh|task|hlsl|hlsli|fx|fxh|slang|slangh|wgsl|metal|lean)$/",
           "group": "0_navigation@6"
         },
         {
           "command": "gaffy.addToView",
-          "when": "editorHasCallHierarchyProvider || resourceExtname =~ /^\\.(glsl|vert|frag|geom|comp|tesc|tese|rgen|rint|rahit|rchit|rmiss|rcall|mesh|task|hlsl|hlsli|fx|fxh|slang|slangh|wgsl|metal)$/",
+          "when": "editorHasCallHierarchyProvider || resourceExtname =~ /^\\.(glsl|vert|frag|geom|comp|tesc|tese|rgen|rint|rahit|rchit|rmiss|rcall|mesh|task|hlsl|hlsli|fx|fxh|slang|slangh|wgsl|metal|lean)$/",
           "group": "0_navigation@7"
         }
       ],

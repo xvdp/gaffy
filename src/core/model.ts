@@ -30,6 +30,12 @@ export interface GNode {
     hash?: string;           // body hash, whitespace-invariant
     detail?: string;
     external?: boolean;
+    /** Lean: declaration kind (theorem, def, instance, class, inductive, axiom, opaque, ...), kernel export only. */
+    decl?: string;
+    /** Lean: proved (theorem on standard axioms only), sorry (own), depends (sorry below), axiom (another axiom below). */
+    proof?: 'proved' | 'sorry' | 'depends' | 'axiom';
+    /** Lean: axioms below other than propext, Classical.choice, Quot.sound. */
+    axioms?: string[];
 }
 
 export interface GEdge {
@@ -39,6 +45,7 @@ export interface GEdge {
     via?: string;            // cross-language binding (pybind11, nanobind, torch, slangpy, slangtorch) and binding site
     implicit?: 'construction' | 'instance call';   // runtime call without call expression (host/implicit.ts)
     seen?: 'in' | 'out' | 'both';   // answers that reported the call: the callers (`in`), the caller's calls (`out`); host/build.ts
+    part?: 'type' | 'value';        // Lean: use in the declaration's type (statement) or value (proof, body); core/lean.ts
 }
 
 export interface Subgraph {

@@ -27,7 +27,7 @@ export interface Mark {
     col: number;
     ch: string;
     net?: string;
-    role: 'arrowE' | 'arrowW' | 'frame' | 'marker';
+    role: 'arrowE' | 'arrowW' | 'frame' | 'marker' | 'part';
 }
 
 export interface LabelSpan {
@@ -91,8 +91,11 @@ export interface RouteRecord {
 
 export interface RouteCost { bend: number; cross: number; border: number; adjacent: number }
 
-/** implicit: runtime call without a call expression; bridge: cross-language call (GEdge.via). */
-export type CallKind = 'implicit' | 'bridge';
+/**
+ * implicit: runtime call without a call expression; bridge: cross-language call (GEdge.via); sorry: Lean use of a
+ * declaration with `sorry` at or below it (drawn in the sorry color, glyphs unchanged).
+ */
+export type CallKind = 'implicit' | 'bridge' | 'sorry';
 
 const STRIDE = 1 << 16;
 const ANON = '\u0000';   // segment drawn without a caller (trunk columns, frames)
@@ -121,7 +124,12 @@ function bends(cells: number[]): [number, number][] {
  * `joint` (tree parent rule): elbow tails in the called net, open to its other calls; collector lanes enter from
  * the left; routed calls arrive left when the two cells before the label are free (no caller vote).
  */
-export interface GridOpts { arrow: boolean; cost?: Partial<RouteCost>; first?: string[]; joint?: boolean; kind?: (from: NodeKey, to: NodeKey) => CallKind | undefined; rules?: Rules }
+/** `part`: Lean use in the user's type (arrowhead `:`) or value (`:=`); core/lean.ts. */
+export interface GridOpts {
+    arrow: boolean; cost?: Partial<RouteCost>; first?: string[]; joint?: boolean; rules?: Rules;
+    kind?: (from: NodeKey, to: NodeKey) => CallKind | undefined;
+    part?: (from: NodeKey, to: NodeKey) => 'type' | 'value' | undefined;
+}
 
 /**
  * Grid of a placement; h39_reroute: after the first routing, calls that later calls crossed at least `min` times,
@@ -789,6 +797,29 @@ function gridOnce(P: Placement, vg: VGraph, opts: GridOpts, R: Rules, last: Read
         if (l.kind !== 'node') continue;
         for (let c = l.col; c < l.col + l.text.length; c++) if (cells.has(cellId(l.row, c))) conflicts++;
     }
+    // Lean arrowheads by declaration part, Lean's `name : type := value`: `:` when every use the arrowhead ends is
+    // in the user's type, `:=` (`=` on the arrowhead, `:` on the line cell before it) when every use is in its value;
+    // mixed uses, or no straight line cell before the arrowhead for `:=`, keep `>`
+    if (opts.part && opts.arrow) {
+        const extra: Mark[] = [];
+        for (const m of marks) {
+            if (m.role !== 'arrowE') continue;
+            const to = arrowTo.get(cellId(m.row, m.col));
+            if (!to) continue;
+            const parts = new Set(paths.filter((p) => p.net === m.net && p.to === to).map((p) => opts.part!(p.from, p.to)));
+            if (parts.size !== 1) continue;
+            const part = parts.values().next().value;
+            if (part === 'type') m.ch = ':';
+            else if (part === 'value') {
+                const prev = cells.get(cellId(m.row, m.col - 1));
+                if (prev && prev.size === 1 && prev.get(m.net!) === (E | W) && !markAt.has(cellId(m.row, m.col - 1))) {
+                    m.ch = '=';
+                    extra.push({ row: m.row, col: m.col - 1, ch: ':', net: m.net, role: 'part' });
+                }
+            }
+        }
+        for (const x of extra) mark(x);
+    }
     // cells of implicit-only or cross-language-only calls; one plain call makes a cell plain
     const kinds = new Map<number, CallKind>();
     if (opts.kind && R.on('h36_call_kind_style')) {
@@ -798,7 +829,7 @@ function gridOnce(P: Placement, vg: VGraph, opts: GridOpts, R: Rules, last: Read
             const k = opts.kind(p.from, p.to);
             for (const id of p.cells) {
                 if (!k) plain.add(id);
-                else kinds.set(id, kinds.get(id) === 'bridge' ? 'bridge' : k);
+                else kinds.set(id, kinds.get(id) === 'bridge' || k === 'bridge' ? 'bridge' : kinds.get(id) === 'implicit' || k === 'implicit' ? 'implicit' : k);
             }
         }
         for (const id of plain) kinds.delete(id);
@@ -822,6 +853,7 @@ export function cellGlyph(nets: Map<string, number>, gs: GlyphSet): string {
 
 /** Straight call cell by call kind: dotted (implicit), dash and dot by cell parity (bridge). */
 function kindGlyph(glyph: string, kind: CallKind, r: number, c: number, gs: GlyphSet): string {
+    if (kind === 'sorry') return glyph;
     const k = gs.kinds;
     if (glyph === gs.mask(E | W)) return kind === 'implicit' ? k.implicit.h : k.bridge.h[c % 2];
     if (glyph === gs.mask(N | S)) return kind === 'implicit' ? k.implicit.v : k.bridge.v[r % 2];

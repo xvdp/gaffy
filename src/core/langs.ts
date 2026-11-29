@@ -25,6 +25,7 @@ export const LANG: Record<string, string> = {
     hlsl: 'hlsl', hlsli: 'hlsl', fx: 'hlsl', fxh: 'hlsl',
     slang: 'slang', slangh: 'slang',
     wgsl: 'wgsl', metal: 'metal',
+    lean: 'lean',
 };
 
 export const TEXT_LANGS = new Set(['glsl', 'hlsl', 'slang', 'wgsl', 'metal']);
@@ -151,6 +152,8 @@ export const EXTERNAL = new RegExp([
     '(^|[\\\\/])(_deps|vcpkg_installed|\\.conan2?|\\.cargo|\\.rustup)[\\\\/]',          // fetched C/C++ and Rust dependencies
     '(^|[\\\\/])pkg[\\\\/][\\w-]+(_bg)?\\.js$',                                    // wasm-pack glue (calls show caller => Rust function)
     '^/usr/(include|lib|local/include)/',
+    '(^|[\\\\/])\\.lake[\\\\/]packages[\\\\/]',                                // Lean: Lake dependencies (Mathlib, Batteries)
+    '(^|[\\\\/])\\.elan[\\\\/]toolchains[\\\\/]',                                // Lean core
 ].join('|'));
 
 /**
@@ -167,6 +170,7 @@ const LIB_ROOTS: { re: RegExp; py: boolean }[] = [
     { re: /\/lib\/rustlib\/src\/rust\/(library)\//g, py: false },
     { re: /\/registry\/src\/[^/]+\/([^/]+)\//g, py: false },
     { re: /\/(node_modules)\//g, py: false },
+    { re: /\/toolchains\/[^/]+\/src\/(lean)\//g, py: false },
 ];
 
 /**

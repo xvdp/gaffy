@@ -508,20 +508,26 @@ function render() {
         const cells: { r: number; c: number; t: string }[] = [];
         charRows(g, gs, true, false).forEach((row, r) => row.forEach((t, c) => { if (t !== ' ') cells.push({ r, c, t }); }));
         ge.selectAll('text').data(cells).join('text')
+            .attr('class', (d) => (g.kinds?.get(cellId(d.r, d.c)) === 'sorry' ? 'sorry' : null))
             .attr('transform', (d) => `translate(${d.c * cw},${(d.r + 0.5) * ch})${VERTICAL.has(d.t) ? ` scale(1,${sy})` : ''}`)
             .text((d) => d.t);
     } else if (curve === 'orthogonal') {
         for (const [net, d] of maskPaths(g)) ge.append('path').attr('class', 'net').attr('data-net', net).attr('d', d);
-        // implicit (dotted) and cross-language (dash-dot) calls: whole paths; maskPaths skips their cells
-        for (const p of g.paths) if (!p.fallback && (implicitOf(p) || viaOf(p))) ge.append('path').attr('class', edgeClass(p)).attr('d', curvePath(p, 'orthogonal'));
-        for (const m of g.marks) arrowhead(ge, m.col + 0.5, m.row + 0.5, m.role === 'arrowE' ? 1 : m.role === 'arrowW' ? -1 : 0);
+        // implicit (dotted), cross-language (dash-dot) and Lean sorry calls: whole paths; maskPaths skips their cells
+        for (const p of g.paths) if (!p.fallback && (implicitOf(p) || viaOf(p) || sorryOf(p))) ge.append('path').attr('class', edgeClass(p)).attr('d', curvePath(p, 'orthogonal'));
+        for (const m of g.marks) {
+            if (m.role === 'part' || ((m.role === 'arrowE' || m.role === 'arrowW') && m.ch !== '>' && m.ch !== '<')) partMark(ge, m.col, m.row, m.ch);
+            else arrowhead(ge, m.col + 0.5, m.row + 0.5, m.role === 'arrowE' ? 1 : m.role === 'arrowW' ? -1 : 0);
+        }
     } else {
         for (const p of g.paths) {
             if (p.fallback) continue;
             ge.append('path').attr('class', edgeClass(p)).attr('data-from', p.from).attr('data-to', p.to).attr('d', curvePath(p, curve));
             if (style.edges.arrow) {
                 const [x, y] = p.pts[p.pts.length - 1];
-                arrowhead(ge, x - (p.arrive === 'E' ? 0.5 : -0.5), y, p.arrive === 'E' ? 1 : -1);
+                const part = partOf(p);
+                if (part && p.arrive === 'E') partMark(ge, x - (part === 'type' ? 1 : 2), y - 0.5, part === 'type' ? ':' : ':=');
+                else arrowhead(ge, x - (p.arrive === 'E' ? 0.5 : -0.5), y, p.arrive === 'E' ? 1 : -1);
             }
         }
     }
@@ -736,8 +742,20 @@ function implicitOf(p: { from: NodeKey; to: NodeKey }): string | undefined {
     return doc?.graph.edges.find((e) => e.from === p.from && e.to === p.to)?.implicit;
 }
 
-/** Path class: cross-language dash-dot, implicit dotted. */
-const edgeClass = (p: { from: NodeKey; to: NodeKey }) => (viaOf(p) ? 'net bridge' : implicitOf(p) ? 'net implicit' : 'net');
+/** Lean: part of the user's declaration a use sits in. */
+function partOf(p: { from: NodeKey; to: NodeKey }): 'type' | 'value' | undefined {
+    const part = doc?.graph.edges.find((e) => e.from === p.from && e.to === p.to)?.part;
+    return part === 'type' || part === 'value' ? part : undefined;
+}
+
+/** Lean: use of a declaration with sorry at or below it. */
+function sorryOf(p: { from: NodeKey; to: NodeKey }): boolean {
+    const s = doc?.graph.nodes[p.to]?.proof;
+    return s === 'sorry' || s === 'depends';
+}
+
+/** Path class: cross-language dash-dot, implicit dotted, Lean sorry in the sorry color. */
+const edgeClass = (p: { from: NodeKey; to: NodeKey }) => (viaOf(p) ? 'net bridge' : implicitOf(p) ? 'net implicit' : sorryOf(p) ? 'net sorry' : 'net');
 
 /** Tooltip line of an implicit call. */
 function implicitTitle(kind: string | undefined, called: NodeKey): string {
@@ -750,9 +768,19 @@ function implicitTitle(kind: string | undefined, called: NodeKey): string {
     return '';
 }
 
+/** Tooltip lines of a Lean use: part, sorry below. */
+function leanTitle(p: { from: NodeKey; to: NodeKey }): string {
+    const part = partOf(p);
+    const s = scene!.graph.nodes[p.to]?.proof;
+    return (part === 'type' ? '\n`:` used in the statement (type)' : part === 'value' ? '\n`:=` used in the proof (value)' : '')
+        + (s === 'sorry' ? '\nsorry in its proof' : s === 'depends' ? '\nsorry below it' : '');
+}
+
 function callTitle(p: EdgePath): string {
     const { caller, called } = asCall(p);
-    const name = (k: NodeKey) => visible(scene!.graph.nodes[k]?.name ?? k);
+    const lean = caller.startsWith('lean:');
+    const name = (k: NodeKey) => visible(lean ? scene!.graph.nodes[k]?.qual ?? k : scene!.graph.nodes[k]?.name ?? k);
+    if (lean) return `${name(caller)} uses ${name(called)}${leanTitle({ from: caller, to: called })}\nclick select · double click: show only what lies below · right click: more`;
     const via = viaOf(p);
     return `${name(caller)}() → ${name(called)}()${via ? `\nacross languages, via ${via}` : ''}${implicitTitle(implicitOf(p), called)}\nclick select · double click: show only what lies below · right click: more`;
 }
@@ -951,6 +979,12 @@ function withPath(keep: Set<NodeKey>): Set<NodeKey> {
 
 function popcount(m: number) { let n = 0; while (m) { n += m & 1; m >>= 1; } return n; }
 
+/** Lean part mark (`:`, `=`, `:=`) at a cell: text over a background rectangle hiding the line below. */
+function partMark(gr: { append: (name: string) => any }, col: number, row: number, text: string) {
+    gr.append('rect').attr('class', 'partbg').attr('x', col * cw).attr('y', row * ch + ch * 0.15).attr('width', text.length * cw).attr('height', ch * 0.7);
+    gr.append('text').attr('class', 'part').attr('transform', `translate(${col * cw},${(row + 0.5) * ch})`).text(text);
+}
+
 function arrowhead(gr: { append: (name: string) => any }, cx: number, cy: number, dir: number) {
     if (!dir) return;
     const x = cx * cw, y = cy * ch, a = ch * 0.22;
@@ -966,6 +1000,7 @@ function labelClass(d: LabelSpan): string {
     else if (sc.paths.has(d.key)) cls.push('between');
     if (v?.collapsed) cls.push('collapsed');
     if (v?.node?.external) cls.push('external');
+    if (v?.node?.proof === 'sorry' || v?.node?.proof === 'depends') cls.push('sorry');
     if (doc!.view.lock[vertexUnit(d.key)]) cls.push('locked');
     if (flagged.has(vertexUnit(d.key))) cls.push('flagged');
     if (selected.has(d.key)) cls.push('sel');
@@ -1094,8 +1129,16 @@ function tooltip(d: LabelSpan): string {
     const n = scene!.graph.nodes[d.key];
     if (!n) return d.key;
     const v = scene!.vg.nodes.get(d.key);
-    const lines = [n.qual ? `${n.module}.${n.qual}` : n.module];
+    const lean = d.key.startsWith('lean:');
+    const lines = [lean ? `${n.decl ? `${n.decl} ` : ''}${n.qual || n.module}` : n.qual ? `${n.module}.${n.qual}` : n.module];
     if (n.path) lines.push(`${n.path}${n.line !== undefined ? `:${n.line + 1}` : ''}`);
+    if (lean) {
+        const says: Record<string, string> = { proved: '∎ proved: standard axioms only (propext, Classical.choice, Quot.sound)', sorry: 'sorry in its own proof',
+            depends: 'sorry below it (in what it uses)', axiom: `axioms beyond the standard three: ${(n.axioms ?? []).join(', ')}` };
+        const status = says[n.proof ?? ''];
+        if (status) lines.push(status);
+        else if (!n.decl) lines.push('status needs the kernel export (setting gaffy.leanKernel, trusted workspace)');
+    }
     if (n.detail) lines.push(n.detail);
     if (v?.collapsed) lines.push(`${v.members} definitions, ${v.internal} internal calls`);
     const hid = scene!.hiddenOf.get(d.key);
@@ -1753,6 +1796,13 @@ function toolbar() {
                 : 'draw only functions on call paths from one seed to another (the call depths set how far paths are searched); seeds always',
             on: !!v.between, act: toggleBetween },
         ] },
+        // Lean views: which uses the lines draw (host/lean.ts)
+        ...(Object.keys(doc!.graph.nodes).some((k) => k.startsWith('lean:')) ? [{ caption: 'Lean uses', radio: true, items: [
+            { label: 'Written (source)', title: 'names each declaration\'s source writes (.ilean files of lake build); statement or proof by position', on: v.lean !== 'checked',
+                act: () => commit((x) => { delete x.view.lean; }) },
+            { label: 'Checked (kernel)', title: 'constants of the checked statement and proof (kernel export, setting gaffy.leanKernel): also what tactics chose (simp lemmas); instances, generated and core constants left out',
+                on: v.lean === 'checked', act: () => commit((x) => { x.view.lean = 'checked'; }) },
+        ] } as Section] : []),
         ...(v.arrange !== 'grow' ? [{ caption: 'Call depth by', radio: true, items: (['shortest', 'longest'] as const).map((r) => ({
             label: r === 'shortest' ? 'Shortest call path' : 'Longest call path',
             title: r === 'shortest' ? 'a function sits at the fewest calls from the seeds' : 'a function sits at the most calls from the seeds (loops not counted)',

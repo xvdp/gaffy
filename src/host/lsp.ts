@@ -17,6 +17,7 @@ import { pyCallSites } from '../core/bindings';
 import { callSites, mask, outline, TextSym } from '../core/textcalls';
 import { Bridges, Unresolved } from './bridges';
 import { Implicit } from './implicit';
+import { LeanProvider } from './lean';
 import { readable } from './scope';
 import { SeedSpec } from './seedspec';
 
@@ -157,10 +158,16 @@ export class LspProvider {
     /** Runtime calls without a call expression: construction, instance calls. */
     readonly implicit = new Implicit(this);
 
-    constructor(private includeExternal: () => boolean) {}
+    /** Lean 4: build output of Lake packages instead of a language server (lean.ts). */
+    readonly lean: LeanProvider;
+
+    constructor(private includeExternal: () => boolean, extensionPath?: string) {
+        this.lean = new LeanProvider(extensionPath, includeExternal);
+    }
 
     /** Function enclosing `pos` as a call hierarchy item (Python callers of a binding). */
     async callerAt(uri: vscode.Uri, pos: vscode.Position): Promise<vscode.CallHierarchyItem | undefined> {
+        if (LeanProvider.isLean(uri)) return (await this.lean.prepare(uri, pos))[0];
         const fn = functionSymAt(await this.symbolsOf(uri), pos);
         return fn ? (await this.prepare(uri, fn.selectionRange.start))[0] : undefined;
     }
@@ -170,7 +177,7 @@ export class LspProvider {
      * with Pyright), so the outline symbol at the name supplies the body.
      */
     async bodyOf(it: vscode.CallHierarchyItem): Promise<vscode.Range> {
-        if (!it.range.isEqual(it.selectionRange)) return it.range;
+        if (!it.range.isEqual(it.selectionRange) || this.lean.owns(it)) return it.range;
         const pos = it.selectionRange.start;
         let found: Sym | undefined;
         const walk = (ss: readonly Sym[]) => {
@@ -205,11 +212,13 @@ export class LspProvider {
         for (const [k, it] of this.items) if (it.uri.toString() === u) this.items.delete(k);
         this.index.delete(langOf(uri.path));
         this.bridges.invalidate(uri);
+        this.lean.invalidate(uri);
     }
 
     /** Call hierarchy items at `pos`; for text languages without one, the enclosing function. */
     async prepare(uri: vscode.Uri, pos: vscode.Position): Promise<vscode.CallHierarchyItem[]> {
         if (!readable(uri)) return [];
+        if (LeanProvider.isLean(uri)) return this.lean.prepare(uri, pos);
         let r: vscode.CallHierarchyItem[] | vscode.CallHierarchyItem | undefined;
         try {
             r = await timed(vscode.commands.executeCommand<vscode.CallHierarchyItem[] | vscode.CallHierarchyItem>('vscode.prepareCallHierarchy', uri, pos));
@@ -221,6 +230,7 @@ export class LspProvider {
     }
 
     async symbolsOf(uri: vscode.Uri): Promise<Sym[]> {
+        if (LeanProvider.isLean(uri)) return this.lean.symbols(uri);
         if (!readable(uri)) return [];
         const u = uri.toString();
         let p = this.symbols.get(u);
@@ -372,6 +382,7 @@ export class LspProvider {
 
     /** Adds `item` and its containers to `acc` as nodes; returns its key, undefined when excluded. */
     async describe(item: vscode.CallHierarchyItem, acc: Record<NodeKey, GNode>): Promise<NodeKey | undefined> {
+        if (this.lean.owns(item)) return this.lean.describe(item, acc);
         const folder = vscode.workspace.getWorkspaceFolder(item.uri);
         const external = !folder || EXTERNAL.test(item.uri.path);
         // the building view's choice (context.ts), else the setting (a new view's seed)
@@ -465,6 +476,7 @@ export class LspProvider {
      * symbols (language server loading) or no call hierarchy item there.
      */
     async seedAt(uri: vscode.Uri, spec: SeedSpec, acc: Record<NodeKey, GNode>): Promise<NodeKey | undefined> {
+        if (LeanProvider.isLean(uri)) return this.lean.seedAt(uri, spec, acc);
         const syms = await this.symbolsOf(uri);
         if (!syms.length) this.symbols.delete(uri.toString());   // a loading server answers none: ask again on retry
         let sym: Sym | undefined;
@@ -520,6 +532,7 @@ export class LspProvider {
     partialOf(key: NodeKey, dir: 'in' | 'out'): boolean { return this.bridges.partial.has(`${dir}:${key}`); }
 
     async outgoing(key: NodeKey, acc: Record<NodeKey, GNode>, token?: vscode.CancellationToken): Promise<GEdge[] | undefined> {
+        if (LeanProvider.isKey(key)) return this.lean.outgoing(key, acc);
         const it = await this.item(key, acc[key]).catch(() => undefined);
         if (!it) return undefined;
         let own: GEdge[] | undefined;
@@ -572,6 +585,7 @@ export class LspProvider {
 
     /** Incoming calls of a definition; `undefined` and `[]` as for `outgoing`. */
     async incoming(key: NodeKey, acc: Record<NodeKey, GNode>, token?: vscode.CancellationToken): Promise<GEdge[] | undefined> {
+        if (LeanProvider.isKey(key)) return this.lean.incoming(key, acc);
         const it = await this.item(key, acc[key]).catch(() => undefined);
         if (!it) return undefined;
         const own = this.textItems.has(it) ? await this.textIncoming(key, it, acc).catch(() => undefined) : await this.lspIncoming(key, it, acc, token);

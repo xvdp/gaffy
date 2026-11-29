@@ -479,6 +479,12 @@ export function registerCommands(ctx: vscode.ExtensionContext, editor: GaffyEdit
             case 'export': await exportView(s); break;
             case 'save': await vscode.commands.executeCommand('gaffy.view.save'); break;
             case 'hover': {
+                // Lean: the statement as written, from the source (no language server: opening the file elaborates it)
+                if (key?.startsWith('lean:')) {
+                    const code = await provider.lean.statement(key, nodeOf(s.doc(), key)).catch(() => undefined);
+                    void s.panel.webview.postMessage({ type: 'hoverText', key, code: code ?? '', lang: 'lean' });
+                    break;
+                }
                 // the language server's hover at a definition (signature, inferred return type): first code block
                 const n = key ? nodeOf(s.doc(), key) : undefined;
                 const uri = await nodeUri(n, s);

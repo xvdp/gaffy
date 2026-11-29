@@ -33,7 +33,8 @@ export const DEFAULT_STYLE: Style = {
         edge: 'var(--vscode-editorLineNumber-foreground)',
         highlight: '#ddaa22', // 'var(--vscode-focusBorder)'
         seed: 'var(--vscode-textLink-foreground)',
-        between: '#c8553d',
+        between: 'var(--vscode-charts-purple)',
+        sorry: 'var(--vscode-editorError-foreground)',
         frame: 'var(--vscode-editorWidget-border)',
         namespace: 'var(--vscode-descriptionForeground)',
         external: 'var(--vscode-disabledForeground)',

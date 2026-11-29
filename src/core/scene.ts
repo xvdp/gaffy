@@ -221,10 +221,15 @@ export function buildScene(doc: ViewDoc, style: Style, exclude: readonly PathTes
         openedUp: (k) => { const o = grows ? rev.opener.get(k) : undefined; return o?.side === 'up' ? o.by : undefined; },
         h41At: at,
     }); };
-    // implicit and cross-language calls keep their grid style (text: dotted, dash-dot)
-    const kindOf = new Map(graph.edges.filter((e) => e.via || e.implicit).map((e) => [`${e.from}\u0000${e.to}`, e.via ? 'bridge' as const : 'implicit' as const]));
+    // implicit and cross-language calls keep their grid style (text: dotted, dash-dot); Lean uses of a declaration
+    // with sorry at or below it: sorry color
+    const unproved = (k: NodeKey) => { const p = graph.nodes[k]?.proof; return p === 'sorry' || p === 'depends'; };
+    const kindOf = new Map(graph.edges.filter((e) => e.via || e.implicit || unproved(e.to))
+        .map((e) => [`${e.from}\u0000${e.to}`, e.via ? 'bridge' as const : e.implicit ? 'implicit' as const : 'sorry' as const]));
+    const partOf = new Map(graph.edges.filter((e) => e.part === 'type' || e.part === 'value').map((e) => [`${e.from}\u0000${e.to}`, e.part!]));
     const gridOpts = (rules: Rules) => ({
         kind: (a: NodeKey, b: NodeKey) => kindOf.get(`${a}\u0000${b}`),
+        part: partOf.size ? (a: NodeKey, b: NodeKey) => partOf.get(`${a}\u0000${b}`) : undefined,
         arrow: style.edges.arrow,
         first: view.straight,
         joint: (view.parentRule ?? style.grid.parentRule) === 'joint',

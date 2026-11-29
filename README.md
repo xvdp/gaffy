@@ -8,7 +8,7 @@ Why D3. Because i like the look. Is it necessary? I dont know but I started thin
 Why ASCII style. Monospace text grid is the most portable format. It is compact and has high information content ratio.
 
 ### Languages
-Supports `Python`, `TypeScript`, `JavaScript`, `Java`, `Rust`, `C`,`C++`, `CUDA`, `C#`, `Go`, `Kotlin`, `Swift`, `Dart`, relying on installed language servers. Partial support for `Slang`.  Partial cross language support across `pybind11`, `nanobind`, `wasm-bindgen`. More info in [docs/development.md](./docs/development.md#L4). Language Providers: [src/core/langs.ts](./src/core/langs.ts#L95)
+Supports `Python`, `TypeScript`, `JavaScript`, `Java`, `Rust`, `C`,`C++`, `CUDA`, `C#`, `Go`, `Kotlin`, `Swift`, `Dart`, relying on installed language servers. `Lean 4` from Lake build output. Partial support for `Slang`.  Partial cross language support across `pybind11`, `nanobind`, `wasm-bindgen`. More info in [docs/development.md](./docs/development.md#L4). Language Providers: [src/core/langs.ts](./src/core/langs.ts#L95)
 
 ### Files
 Generates JSON graph interpreted by gaffy viewer. Default unsaved, `gaffy.autoSave`. 
@@ -93,7 +93,7 @@ Select and delete a closes callers. Code can be filtered by folders.
 
 <small>Example parses thru https://github.com/Anttwo/MILo </small>
 ```
-gaffy> Add to Call Graph    # adds a new `seed` to the graph, which automatically expands calls linking functions, colored red.
+gaffy> Add to Call Graph    # adds a new `seed` to the graph, which automatically expands calls linking functions, colored purple.
 ```
 
 <p align="left">

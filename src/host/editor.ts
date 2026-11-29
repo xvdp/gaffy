@@ -34,6 +34,7 @@ export interface Opening { id: string; built: boolean; panels: number }
 /**
  * Options values stored in the view (Options menu: edge style, curve, parent rule, grouping, tight groups,
  * external code, standard library) where absent: `style` (style.json, gaffy.style) and settings give the defaults.
+ * Lean seeds: external code on (Mathlib: what a proof rests on); standard library (Lean core) by the setting.
  */
 export function localOptions(doc: ViewDoc, style: Style, cfg: vscode.WorkspaceConfiguration): void {
     const v = doc.view;
@@ -42,7 +43,7 @@ export function localOptions(doc: ViewDoc, style: Style, cfg: vscode.WorkspaceCo
     v.parentRule ??= style.grid.parentRule;
     v.boxes ??= style.boxes.enabled;
     v.tight ??= style.boxes.tight;
-    v.external ??= cfg.get<boolean>('includeExternal') ?? false;
+    v.external ??= v.seeds.some((k) => k.startsWith('lean:') || /\.lean(#|:\d|$)/.test(k)) || (cfg.get<boolean>('includeExternal') ?? false);
     v.stdlib ??= cfg.get<boolean>('includeStandardLibrary') ?? false;
 }
 
@@ -226,7 +227,7 @@ export class Session {
         if (!qs.length) return undefined;
         const o = this.opts();
         await o.cache.ready();
-        const r = await viewScope.run({ external: o.external }, () => extendGraph(this.host.provider, this.doc(), qs, { ...o, mode, token, doubted: this.doubted,
+        const r = await viewScope.run({ external: o.external, lean: this.doc().view.lean ?? 'written' }, () => extendGraph(this.host.provider, this.doc(), qs, { ...o, mode, token, doubted: this.doubted,
             progress: (q) => show(`${label} · ${q.definitions} definitions · ${q.requests} language-server requests · ${q.cached} cached`) }));
         // frozen meanwhile (Ctrl+Z past Unfreeze): answers dropped
         if (this.fixed) return undefined;
@@ -652,10 +653,12 @@ export class GaffyEditor implements vscode.CustomTextEditorProvider {
                     } else if (m.type === 'edit') {
                         if (m.text !== document.getText()) this.trace.edit(document, m.cause, m.moved);
                         const was = s.outside().external;
+                        const lean = s.doc().view.lean;
                         await s.write(parseDoc(m.text, s.name));
                         this.trace.written(document);
-                        // external code on: answers fetched without it asked again (on screen now, the rest when opened)
-                        if (!was && s.outside().external) void s.refresh(undefined, 'revalidate');
+                        // external code on: answers fetched without it asked again (on screen now, the rest when opened);
+                        // Lean uses switched (written, checked): every explored declaration asked again
+                        if ((!was && s.outside().external) || lean !== s.doc().view.lean) void s.refresh(undefined, 'revalidate');
                         else void s.ensure();
                     } else {
                         await this.onMessage(s, m);

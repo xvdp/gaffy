@@ -4,7 +4,8 @@
     --g-edge: var(--vscode-editorLineNumber-foreground);
     --g-highlight: var(--vscode-focusBorder);
     --g-seed: var(--vscode-textLink-foreground);
-    --g-between: #c8553d;
+    --g-between: var(--vscode-charts-purple, #b180d7);
+    --g-sorry: var(--vscode-editorError-foreground, #f14c4c);
     --g-frame: var(--vscode-editorWidget-border);
     --g-namespace: var(--vscode-descriptionForeground);
     --g-external: var(--vscode-disabledForeground);
@@ -135,6 +136,8 @@ text { dominant-baseline: central; white-space: pre; }
 .labels g.seed text { fill: var(--g-seed); font-weight: 600; }
 /* functions on call paths between seeds: color, regular weight */
 .labels g.between text { fill: var(--g-between); }
+/* Lean: sorry in the declaration or below it */
+.labels g.sorry text { fill: var(--g-sorry); }
 .labels g.sel .hit { fill: var(--g-selected); stroke: var(--g-selection); }
 .labels g.locked text { text-decoration: underline dotted; }
 .labels .twisty { fill: var(--g-twisty); cursor: pointer; font-weight: 600; }
@@ -151,6 +154,11 @@ text { dominant-baseline: central; white-space: pre; }
 /* calls across languages (pybind11, nanobind, torch, slangpy, slangtorch) */
 .edges path.net.bridge { stroke-dasharray: 8 3 2 3; }
 .edges path.net.implicit { stroke-dasharray: 1.5 3; }
+.edges path.net.sorry { stroke: var(--g-sorry); }
+.edges text.sorry { fill: var(--g-sorry); }
+/* Lean part marks `:` `:=` over the line */
+.edges rect.partbg { fill: var(--g-bg); }
+.edges text.part { fill: var(--g-edge); }
 #toolbar .depth { padding: 0 6px; font-variant-numeric: tabular-nums; color: var(--vscode-descriptionForeground); }
 .labels g.collapsed text { font-weight: 600; }
 .labels g.external text { fill: var(--g-external); font-style: italic; }
