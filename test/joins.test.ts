@@ -43,6 +43,21 @@ describe('a seed added to a view (view.joins)', () => {
         expect(names(buildScene(doc, style).vg.nodes.keys())).toEqual(['doo', 'magoo', 'patata', 'shoo']);
     });
 
+    it('Add to gaffy Tree (open both): one level up and one down of the joined seed, in both layouts', () => {
+        const lone = k('aloo.patata:jinkies');
+        const grow = fixtureDoc(PATH, { arrange: 'grow', seeds: [doo, lone], joins: [lone], open: { [doo]: 'none', [lone]: 'both' } });
+        expect(names(buildScene(grow, style).vg.nodes.keys())).toEqual(['doo', 'jinkies', 'patata']);
+        // full layout: the depth search of the other seeds unchanged; the joined seed adds its caller patata only
+        const auto = fixtureDoc(PATH, { arrange: 'auto', seeds: [shoo, lone], joins: [lone], depthUp: 0, depthDown: 1, open: { [lone]: 'both' } });
+        expect(names(buildScene(auto, style).vg.nodes.keys())).toEqual(['jinkies', 'magoo', 'patata', 'shoo']);
+        // snack: called by the joined seed doo, on no seed path: shown by the open side only, opening down
+        const withPath = (open?: Record<string, 'both'>) => fixtureDoc(PATH, { arrange: 'auto', seeds: [shoo, doo], joins: [doo], depthUp: 0, depthDown: 0, open });
+        expect(names(buildScene(withPath(), style).vg.nodes.keys())).toEqual(['doo', 'magoo', 'patata', 'shoo']);
+        const sc = buildScene(withPath({ [doo]: 'both' }), style);
+        expect(names(sc.vg.nodes.keys())).toEqual(['doo', 'magoo', 'patata', 'shoo', 'snack']);
+        expect(sc.rev.allowed.get(k('scoobie:snack'))).toBe('down');
+    });
+
     it('a seed without a path to the others shows alone', () => {
         const lone = k('aloo.patata:jinkies');
         const doc = fixtureDoc(PATH, { arrange: 'grow', seeds: [doo, lone], joins: [lone], open: { [doo]: 'none' } });

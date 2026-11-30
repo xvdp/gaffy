@@ -11,23 +11,23 @@ Reading the graph: a function calls the functions and rules below it in code ord
 <pre>
 ╭┄ src ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
 ┆  ╭┄ webview/main ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮     ╭┄ core ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮ ┆
-┆  ┆  <a href="../src/webview/main.ts#L447"><b>render()</b></a> ──────────────────────────────┬────────&gt; <a href="../src/core/scene.ts#L122">scene.buildScene()</a>                                          ┆ ┆
-┆  ┆  ├─&gt; <a href="#h37_hops">h37_hops()</a>                         │ ┆     ┆  ├─&gt; <a href="../src/core/scene.ts#L395">scene.revealView()</a>                                      ┆ ┆
-┆  ┆  └─&gt; <a href="../src/webview/main.ts#L704">afterRender()</a> ─────────────────┐   │ ┆     ┆  │   ├─&gt; <a href="../src/core/reveal.ts#L78">reveal.revealDepth()</a>                                ┆ ┆
+┆  ┆  <a href="../src/webview/main.ts#L451"><b>render()</b></a> ──────────────────────────────┬────────&gt; <a href="../src/core/scene.ts#L159">scene.buildScene()</a>                                          ┆ ┆
+┆  ┆  ├─&gt; <a href="#h37_hops">h37_hops()</a>                         │ ┆     ┆  ├─&gt; <a href="../src/core/scene.ts#L436">scene.revealView()</a>                                      ┆ ┆
+┆  ┆  └─&gt; <a href="../src/webview/main.ts#L720">afterRender()</a> ─────────────────┐   │ ┆     ┆  │   ├─&gt; <a href="../src/core/reveal.ts#L78">reveal.revealDepth()</a>                                ┆ ┆
 ┆  ┆      └─&gt; <a href="#h35_save_what_is_drawn">h35_save_what_is_drawn()</a>   │   │ ┆     ┆  │   │   └─&gt; <a href="#h02_call_depth_by_path">reveal.h02_call_depth_by_path()</a>                 ┆ ┆
-┆  ┆  <a href="../src/webview/main.ts#L836"><b>setSide()</b></a> ─────────────────────────┼─┐ │ ┆     ┆  │   └─&gt; <a href="../src/core/reveal.ts#L44">reveal.reveal()</a>                                     ┆ ┆
+┆  ┆  <a href="../src/webview/main.ts#L852"><b>setSide()</b></a> ─────────────────────────┼─┐ │ ┆     ┆  │   └─&gt; <a href="../src/core/reveal.ts#L44">reveal.reveal()</a>                                     ┆ ┆
 ┆  ┆  ┌──────────────────────────────────┘ │ │ ┆     ┆  │       └─&gt; <a href="#h01_first_revealer">reveal.h01_first_revealer()</a>                     ┆ ┆
 ┆  ┆  └─&gt; <a href="#h34_offset_handover">h34_offset_handover()</a>            │ │ ┆     ┆  ├─&gt; <a href="../src/core/boxes.ts#L45">boxes.boxTree()</a>                                         ┆ ┆
-┆  ┆  <a href="../src/webview/main.ts#L1248"><b>dragUnit()</b></a> ─────────────────────┬────┤ │ ┆     ┆  │   └─&gt; <a href="#h03_box_order">boxes.h03_box_order()</a>                               ┆ ┆
-┆  ┆  ├─&gt; <a href="../src/webview/main.ts#L1239">topUnits()</a>                  │    │ │ ┆     ┆  ├─&gt; <a href="../src/core/place.ts#L89">place.place()</a>                                           ┆ ┆
+┆  ┆  <a href="../src/webview/main.ts#L1370"><b>dragUnit()</b></a> ─────────────────────┬────┤ │ ┆     ┆  │   └─&gt; <a href="#h03_box_order">boxes.h03_box_order()</a>                               ┆ ┆
+┆  ┆  ├─&gt; <a href="../src/webview/main.ts#L1361">topUnits()</a>                  │    │ │ ┆     ┆  ├─&gt; <a href="../src/core/place.ts#L89">place.place()</a>                                           ┆ ┆
 ┆  ┆  │   └─&gt; <a href="#h32_multi_unit_drag">h32_multi_unit_drag()</a>   │    │ │ ┆     ┆  │   └─&gt; <a href="../src/core/place.ts#L277">place.placeBox() ↻</a> ───────────────────────────────┐ ┆ ┆
-┆  ┆  └─&gt; <a href="../src/webview/main.ts#L1349">settleDrop()</a>                │    │ │ ┆     ┆  │       ├─&gt; <a href="#h16_item_order">place.h16_item_order()</a>                        │ ┆ ┆
+┆  ┆  └─&gt; <a href="../src/webview/main.ts#L1479">settleDrop()</a>                │    │ │ ┆     ┆  │       ├─&gt; <a href="#h16_item_order">place.h16_item_order()</a>                        │ ┆ ┆
 ┆  ┆      └─&gt; <a href="#h33_drop_repulsion">h33_drop_repulsion()</a>    │    │ │ ┆     ┆  │       ├─&gt; <a href="#h41_called_below">place.h41_called_below()</a>                      │ ┆ ┆
-┆  ┆  <a href="../src/webview/main.ts#L1418"><b>runCmd()</b></a> ───────────────────────┼────┤ │ ┆     ┆  │       ├─&gt; <a href="#h17_item_column">place.h17_item_column()</a>                       │ ┆ ┆
+┆  ┆  <a href="../src/webview/main.ts#L1548"><b>runCmd()</b></a> ───────────────────────┼────┤ │ ┆     ┆  │       ├─&gt; <a href="#h17_item_column">place.h17_item_column()</a>                       │ ┆ ┆
 ┆  ┆      ┌───────────────────────────┘    │ │ ┆     ┆  │       ├─&gt; <a href="#h18_item_row">place.h18_item_row()</a>                          │ ┆ ┆
 ┆  ┆      └─&gt; <a href="#h31_still_anchor">h31_still_anchor()</a>           │ │ ┆     ┆  │       ├─&gt; <a href="../src/core/place.ts#L123">place.placeBlock()</a>                            │ ┆ ┆
 ┆  ┆  ┌────────────────────────────────────┘ │ ┆     ┆  │       │   ├─&gt; <a href="#h13_caller_alignment">place.h13_caller_alignment()</a>              │ ┆ ┆
-┆  ┆  └─&gt; <a href="../src/webview/main.ts#L821">anchorAt()</a> ────────────────────────┤ ┆     ┆  │       │   ├─&gt; <a href="../src/core/layout.ts#L80">layout.layout()</a>                           │ ┆ ┆
+┆  ┆  └─&gt; <a href="../src/webview/main.ts#L837">anchorAt()</a> ────────────────────────┤ ┆     ┆  │       │   ├─&gt; <a href="../src/core/layout.ts#L80">layout.layout()</a>                           │ ┆ ┆
 ┆  ┆      ┌──────────────────────────────────┘ ┆     ┆  │       │   │   ├─&gt; <a href="#h06_root_order">layout.h06_root_order()</a>               │ ┆ ┆
 ┆  ┆      └─&gt; <a href="#h30_action_anchor">h30_action_anchor()</a>              ┆     ┆  │       │   │   ├─&gt; <a href="#h07_child_order">layout.h07_child_order()</a>              │ ┆ ┆
 ┆  ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯     ┆  │       │   │   ├─&gt; <a href="#h08_row_order">layout.h08_row_order()</a>                │ ┆ ┆
@@ -44,7 +44,7 @@ Reading the graph: a function calls the functions and rules below it in code ord
 ┆                                                    ┆  │       │   └─&gt; <a href="#h20_unmoved_box_descent">place.h20_unmoved_box_descent()</a>           │ ┆ ┆
 ┆                                                    ┆  │       └─&gt; <a href="#h22_frame_extent">place.h22_frame_extent()</a>                      │ ┆ ┆
 ┆                                                    ┆  ├─&gt; <a href="#h05_marker_row_first">scene.h05_marker_row_first()</a>                          │ ┆ ┆
-┆                                                    ┆  ├─&gt; <a href="../src/core/scene.ts#L89">scene.sortKeyOf()</a>                                     │ ┆ ┆
+┆                                                    ┆  ├─&gt; <a href="../src/core/scene.ts#L90">scene.sortKeyOf()</a>                                     │ ┆ ┆
 ┆                                                    ┆  │   └─&gt; <a href="#h04_sort_key">scene.h04_sort_key()</a>                              │ ┆ ┆
 ┆                                                    ┆  ├─&gt; <a href="../src/core/settle.ts#L47">settle.settleMoved()</a> ─────────────────────────────────┤ ┆ ┆
 ┆                                                    ┆  │   │   ┌─────────────────────────────────────────────────┘ ┆ ┆
@@ -94,13 +94,13 @@ Code: [boxes.ts:53](../src/core/boxes.ts#L53), in `boxTree`.
 
 **Sort key.** Ties are broken by (file path, definition line, name).
 
-Code: [scene.ts:90](../src/core/scene.ts#L90), in `sortKeyOf`.
+Code: [scene.ts:91](../src/core/scene.ts#L91), in `sortKeyOf`.
 
 ### h05_marker_row_first
 
 **Marker row first.** A `└─>>` marker row has the empty sort key: it is always the first row hanging under its function.
 
-Code: [scene.ts:217](../src/core/scene.ts#L217), in `buildScene`.
+Code: [scene.ts:257](../src/core/scene.ts#L257), in `buildScene`.
 
 ### h06_root_order
 
@@ -377,7 +377,7 @@ Code: [grid.ts:824](../src/core/grid.ts#L824), in `buildGrid`.
 - Switch (Rules panel): off: crossings drawn without hops.
 - Parameter `h37_hops.radius` = 0.525, range [0.1, 1]: hop radius in cells.
 
-Code: [main.ts:523](../src/webview/main.ts#L523), in `render`.
+Code: [main.ts:527](../src/webview/main.ts#L527), in `render`.
 
 ### h30_action_anchor
 
@@ -385,7 +385,7 @@ Code: [main.ts:523](../src/webview/main.ts#L523), in `render`.
 
 - Switch (Rules panel): off: the view does not pan after an open, close or remove.
 
-Code: [main.ts:473](../src/webview/main.ts#L473), in `render`; [main.ts:822](../src/webview/main.ts#L822), in `anchorAt`.
+Code: [main.ts:477](../src/webview/main.ts#L477), in `render`; [main.ts:838](../src/webview/main.ts#L838), in `anchorAt`.
 
 ### h31_still_anchor
 
@@ -393,13 +393,13 @@ Code: [main.ts:473](../src/webview/main.ts#L473), in `render`; [main.ts:822](../
 
 - Switch (Rules panel): off: the view does not pan after a drag or re-arrange.
 
-Code: [main.ts:1290](../src/webview/main.ts#L1290), in `dragUnit`; [main.ts:1558](../src/webview/main.ts#L1558), in `runCmd`.
+Code: [main.ts:1419](../src/webview/main.ts#L1419), in `dragUnit`; [main.ts:1688](../src/webview/main.ts#L1688), in `runCmd`.
 
 ### h32_multi_unit_drag
 
 **Multi-unit drag.** Dragging a selected function moves each selected function with the functions hanging under it, each once; one hanging under another selected function moves with that one.
 
-Code: [main.ts:1241](../src/webview/main.ts#L1241), in `topUnits`.
+Code: [main.ts:1363](../src/webview/main.ts#L1363), in `topUnits`.
 
 ### h33_drop_repulsion
 
@@ -409,7 +409,7 @@ Code: [main.ts:1241](../src/webview/main.ts#L1241), in `topUnits`.
 - Parameter `h33_drop_repulsion.cells` = 4, range [0, 40]: cells searched along and beside the drag.
 - Parameter `h33_drop_repulsion.ms` = 400, range [0, 5000]: time limit of the search.
 
-Code: [main.ts:1363](../src/webview/main.ts#L1363), in `settleDrop`.
+Code: [main.ts:1493](../src/webview/main.ts#L1493), in `settleDrop`.
 
 ### h34_offset_handover
 
@@ -417,7 +417,7 @@ Code: [main.ts:1363](../src/webview/main.ts#L1363), in `settleDrop`.
 
 - Switch (Rules panel): off: a moved function keeps its move when its callers open.
 
-Code: [main.ts:715](../src/webview/main.ts#L715), in `afterRender`; [main.ts:841](../src/webview/main.ts#L841), in `setSide`.
+Code: [main.ts:731](../src/webview/main.ts#L731), in `afterRender`; [main.ts:857](../src/webview/main.ts#L857), in `setSide`.
 
 ### h35_save_what_is_drawn
 
@@ -425,4 +425,4 @@ Code: [main.ts:715](../src/webview/main.ts#L715), in `afterRender`; [main.ts:841
 
 - Parameter `h35_save_what_is_drawn.saves` = 3, range [0, 10]: settled offsets saved in a row.
 
-Code: [main.ts:722](../src/webview/main.ts#L722), in `afterRender`.
+Code: [main.ts:738](../src/webview/main.ts#L738), in `afterRender`.

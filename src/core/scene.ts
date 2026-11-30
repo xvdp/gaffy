@@ -18,7 +18,7 @@ import { Rules } from './rules';
 import { Marker, place, Placement } from './place';
 import { settleMoved, Units } from './settle';
 import { induced, quotient, VEdge, VGraph } from './quotient';
-import { cutKey, opens, pathsThrough, reveal, Reveal, revealDepth, revealPaths, withPinned } from './reveal';
+import { cutKey, mergeReveal, opens, pathsThrough, reveal, Reveal, revealDepth, revealPaths, withPinned } from './reveal';
 import { Style } from './style';
 import { Cell, excludedBy, isStandard, PathTest, ViewDoc } from './viewdoc';
 
@@ -42,7 +42,8 @@ export interface Scene {
 }
 
 /** Label = pre + name + post. */
-export interface Decor { pre: string; post: string }
+/** Label affixes: `pre` marker, `post` tag and type symbols; `types`: the symbols in `post`, each with its type's key. */
+export interface Decor { pre: string; post: string; types?: { key: NodeKey; text: string }[] }
 
 /** Marker row of `k`: virtual vertex of the drawn graph. */
 const STUB = '\u22efmore:';
@@ -113,6 +114,42 @@ function excludedKeys(doc: ViewDoc, exclude: readonly PathTest[], external: bool
         .map((n) => n.key));
 }
 
+/**
+ * Lean types and data fields of structures shown as symbols (`view.leanTypes` absent): left out of the graph without
+ * their members, seeds kept.
+ */
+function typeKeys(doc: ViewDoc): Set<NodeKey> {
+    if (doc.view.leanTypes === 'nodes') return new Set();
+    const seeds = new Set(doc.view.seeds);
+    return new Set(Object.values(doc.graph.nodes).filter((n) => (n.leanType || n.leanField) && !seeds.has(n.key)).map((n) => n.key));
+}
+
+/** Common notations of Lean types and fields; other types: their name; other fields: `.name` (dot notation `x.name`). */
+const TYPE_SYMBOL: Record<string, string> = {
+    Complex: 'ℂ', Real: 'ℝ', Nat: 'ℕ', Int: 'ℤ', Rat: 'ℚ', NNReal: 'ℝ≥0', ENNReal: 'ℝ≥0∞', 'Complex.re': 'Re', 'Complex.im': 'Im',
+};
+/** Symbols after a name, at most; the rest counted (`+k`). */
+const TYPES_SHOWN = 6;
+
+/**
+ * Type symbols per declaration: the types its uses reach (graph edges to `types`), in order of first use, one per
+ * symbol text.
+ */
+function typeSymbols(graph: Subgraph, types: ReadonlySet<NodeKey>): Map<NodeKey, { key: NodeKey; text: string }[]> {
+    const out = new Map<NodeKey, { key: NodeKey; text: string }[]>();
+    if (!types.size) return out;
+    for (const e of [...graph.edges].sort((a, b) => (a.line ?? 0) - (b.line ?? 0))) {
+        const t = graph.nodes[e.to];
+        if (!t || !types.has(e.to) || e.from === e.to) continue;
+        const text = TYPE_SYMBOL[t.qual] ?? (t.leanField ? `.${t.name}` : t.name);
+        const l = out.get(e.from) ?? [];
+        if (!l.some((x) => x.text === text)) l.push({ key: e.to, text });
+        out.set(e.from, l);
+    }
+    for (const [k, l] of out) if (l.length > TYPES_SHOWN) out.set(k, [...l.slice(0, TYPES_SHOWN), { key: '', text: `+${l.length - TYPES_SHOWN}` }]);
+    return out;
+}
+
 /** Rule context of a view: registry defaults, the view's `rules` (Rules panel), `debug.rules`. */
 export function rulesOf(_style: Style, view: ViewDoc['view'], debug?: Debug): Rules {
     return new Rules([view.rules, debug?.rules]);
@@ -126,7 +163,8 @@ export function buildScene(doc: ViewDoc, style: Style, exclude: readonly PathTes
     const collapsed = new Set(view.collapsed);
     const hidden = new Set(view.hidden);
     const out = excludedKeys(doc, exclude, external);
-    const vq = quotient(graph, collapsed, new Set([...hidden, ...out]), view.seeds);
+    const types = typeKeys(doc);
+    const vq = quotient(graph, collapsed, new Set([...hidden, ...out]), view.seeds, types);
     const grows = view.arrange === 'grow';
     const cut = new Set(grows ? (view.cut ?? []).map(([a, b]) => cutKey(a, b)) : []);
     const rev = revealView(vq, doc);
@@ -136,7 +174,7 @@ export function buildScene(doc: ViewDoc, style: Style, exclude: readonly PathTes
     let vg = keep.size < vq.nodes.size ? induced(vq, keep) : vq;
     if (cut.size) vg = dropCalls(vg, cut);
     // marker: allowed side with an off-screen neighbor (closed, beyond depth, hidden, cut)
-    const full = hidden.size ? quotient(graph, collapsed, out, view.seeds) : vq;
+    const full = hidden.size ? quotient(graph, collapsed, out, view.seeds, types) : vq;
     const hasMore = (k: NodeKey, side: 'up' | 'down') => opens(rev.allowed.get(k), side) &&
         (side === 'down' ? full.out.get(k) ?? [] : full.inc.get(k) ?? [])
             .some((e) => !rev.visible.has(side === 'down' ? e.to : e.from) || cut.has(cutKey(e.from, e.to)));
@@ -181,9 +219,11 @@ export function buildScene(doc: ViewDoc, style: Style, exclude: readonly PathTes
     const labelOpts = { strip: style.labels.strip, parens: style.labels.parens };
     // `>> ` label prefix: off-screen callers, hidden ones included; no counts
     const decor = new Map<NodeKey, Decor>();
+    const symbols = typeSymbols(graph, types);
     for (const k of vg.nodes.keys()) {
         const tag = view.tags[k];
-        decor.set(k, { pre: marked(k, 'up') ? '>> ' : '', post: tag ? ` [${tag}]` : '' });
+        const ts = vg.nodes.get(k)?.collapsed ? undefined : symbols.get(k);
+        decor.set(k, { pre: marked(k, 'up') ? '>> ' : '', post: `${tag ? ` [${tag}]` : ''}${ts ? ts.map((t) => ` ${t.text}`).join('') : ''}`, types: ts });
     }
     const label = (k: NodeKey) => {
         if (isStub(k)) return '';
@@ -389,8 +429,9 @@ export function onPaths(vg: VGraph, shown: ReadonlySet<NodeKey>, seeds: readonly
 
 /**
  * Visible vertices over the quotient: open sides minus cut calls (grow), or call depths (auto). Joined seeds
- * (`view.joins`, seeds added to a view): closed until a side opens (grow), outside the depth search (auto), drawn
- * with the vertices on call paths to the other seeds (`pathsThrough`), pinned.
+ * (`view.joins`, seeds added to a view): closed until a side opens (grow), outside the depth search (auto; an open
+ * side in `view.open` adds one level on that side), drawn with the vertices on call paths to the other seeds
+ * (`pathsThrough`), pinned.
  */
 function revealView(vq: VGraph, doc: ViewDoc): Reveal {
     const v = doc.view;
@@ -400,7 +441,12 @@ function revealView(vq: VGraph, doc: ViewDoc): Reveal {
     const paths = () => joined.flatMap((j) => [j, ...pathsThrough(vq, j, seeds, cut)]);
     if (v.arrange !== 'grow') {
         const depthSeeds = seeds.filter((s) => !joined.includes(s));
-        return withPinned(revealDepth(vq, depthSeeds, v.depthUp, v.depthDown, v.depthRule), paths());
+        const rev = withPinned(revealDepth(vq, depthSeeds, v.depthUp, v.depthDown, v.depthRule), paths());
+        for (const j of joined) {
+            const side = v.open?.[j];
+            if (side && side !== 'none') mergeReveal(rev, revealDepth(vq, [j], opens(side, 'up') ? 1 : 0, opens(side, 'down') ? 1 : 0, 'shortest'));
+        }
+        return rev;
     }
     if (v.between) return revealPaths(vq, seeds, cut);
     const open = { ...Object.fromEntries(joined.map((j) => [j, 'none' as const])), ...(v.open ?? {}) };
@@ -409,7 +455,7 @@ function revealView(vq: VGraph, doc: ViewDoc): Reveal {
 
 function revealOf(doc: ViewDoc, exclude: readonly PathTest[], external: boolean | Outside): Reveal {
     const v = doc.view;
-    return revealView(quotient(doc.graph, new Set(v.collapsed), new Set([...v.hidden, ...excludedKeys(doc, exclude, external)]), v.seeds), doc);
+    return revealView(quotient(doc.graph, new Set(v.collapsed), new Set([...v.hidden, ...excludedKeys(doc, exclude, external)]), v.seeds, typeKeys(doc)), doc);
 }
 
 /**

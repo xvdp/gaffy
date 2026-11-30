@@ -9,16 +9,21 @@ Output (format 1):
   consts:  [name, kind, module, flags, line, axioms] per constant in the file: kind 0 theorem, 1 def, 2 axiom,
            3 opaque, 4 inductive, 5 constructor, 6 recursor, 7 quot; module -1 unknown; flags (bits): 1 instance,
            2 class, 4 class projection, 8 structure projection, 16 generated (internal name, matcher, auxiliary
-           recursor, no confusion), 32 core (module under Init, Std or Lean); line: 1-based declaration line, 0
-           unknown; axioms: transitive axiom bits as in decls, 0 when not computed
+           recursor, no confusion), 32 core (module under Init, Std or Lean), 64 declares a type (its type ends,
+           under its binders, in `Sort u` with u not 0: structures, inductive types, type-valued definitions; not
+           propositions or predicates); line: 1-based declaration line, 0 unknown; axioms: transitive axiom bits as
+           in decls, 0 when not computed
   decls:   [name, statement uses, proof uses, axioms, own sorry] per declaration written in the given modules:
            uses: name indices, generated constants replaced by what they use; proof uses exclude statement uses;
            axioms: bit i set = axioms[i] in the transitive closure (statement and proof); own sorry: 1 when the
            declaration's own terms use sorryAx
   axioms:  axiom names of the bits
-  docs:    [name, docstring] per declaration with a docstring
-  tex:     [name, LaTeX rows, English] per declaration: its statement (the value of a `Prop`-typed definition, else
-           the type), rows separated by newlines; GaffyTex.lean, inserted at its marker line by gaffy
+  docs:    [name, docstring] per declaration with a docstring, and per external constant in tex
+  tex:     [name, LaTeX rows, English, names] per declaration, and per external constant (other packages, Lean core)
+           that a declaration's statement uses or that defines a proposition or predicate a declaration uses: its
+           statement (GaffyTex.statement: a definition by its value, a structure by its fields, else the type), rows
+           separated by newlines; names: the propositions a theorem stated by name points to (GaffyTex.byName), else
+           empty; GaffyTex.lean, inserted at its marker line by gaffy
 -/
 import Lean
 open Lean Meta
@@ -37,8 +42,16 @@ def isCoreModule (m : Name) : Bool :=
 def generated (env : Environment) (n : Name) : Bool :=
   n.isInternalDetail || isAuxRecursor env n || isNoConfusion env n || isMatcherCore env n
 
+/-- Declares a type: its type ends, under its binders, in `Sort u` with `u` not `0`. -/
+def declaresType (ci : ConstantInfo) : Bool :=
+  match ci.type.getForallBody.consumeMData with
+  | .sort l => !(l matches .zero)
+  | _ => false
+
 def flagsOf (env : Environment) (n : Name) : Nat := Id.run do
   let mut f := 0
+  if let some ci := env.find? n then
+    if declaresType ci then f := f ||| 64
   if isInstanceCore env n then f := f ||| 1
   if isClass env n then f := f ||| 2
   if let some p := env.getProjectionFnInfo? n then f := f ||| (if p.fromClass then 4 else 8)
@@ -105,6 +118,10 @@ end GaffyDeps
 -- gaffy: GaffyTex.lean
 
 
+/-- Names a statement points to (GaffyTex.statementRefs), as a JSON array. -/
+def refsJson (env : Environment) (ci : ConstantInfo) : String :=
+  "[" ++ ", ".intercalate ((GaffyTex.statementRefs env ci).toList.map (GaffyDeps.str ·.toString)) ++ "]"
+
 open GaffyDeps in
 unsafe def main (args : List String) : IO UInt32 := do
   let out :: mods := args | IO.eprintln "usage: GaffyDeps.lean <out.json> <Module>..."; return 2
@@ -135,6 +152,9 @@ unsafe def main (args : List String) : IO UInt32 := do
   let mut rows : Array String := #[]
   let mut docs : Array String := #[]
   let mut texs : Array String := #[]
+  -- external constants a statement uses, and every external constant used (definitions of propositions)
+  let mut extStmt : NameSet := {}
+  let mut extUsed : NameSet := {}
   for ci in decls do
     let n := ci.name
     let stmt ← visible env vmemo ci.type.getUsedConstantsAsSet
@@ -152,9 +172,30 @@ unsafe def main (args : List String) : IO UInt32 := do
     let p := ", ".intercalate ((ids.extract (1 + stmt.size) ids.size).toList.map toString)
     rows := rows.push s!"[{ids[0]!}, [{s}], [{p}], {bits}, {if ownSorry then 1 else 0}]"
     if let some d ← findDocString? env n then docs := docs.push s!"[{ids[0]!}, {str d}]"
-    texs := texs.push s!"[{ids[0]!}, {str (GaffyTex.statement env ci)}, {str (GaffyTex.statementEnglish env ci)}]"
+    texs := texs.push s!"[{ids[0]!}, {str (GaffyTex.statement env ci)}, {str (GaffyTex.statementEnglish env ci)}, {refsJson env ci}]"
+    -- a proposition or predicate defined here: its value is its statement
+    let isPred := match ci with | .defnInfo d => GaffyTex.predicate d.type | _ => false
+    extStmt := (if isPred then all else stmt).foldl (·.insert ·) extStmt
+    extUsed := all.foldl (·.insert ·) extUsed
+  -- external statements: theorems, definitions, structures a statement here uses; definitions of propositions or
+  -- predicates used anywhere here (their statement is their value); not instances, projections, generated
+  let mut extCount := 0
+  for c in extUsed do
+    let some i := env.getModuleIdxFor? c | continue
+    let some m := env.header.moduleNames[i.toNat]? | continue
+    if own.contains m || generated env c || isInstanceCore env c || (env.getProjectionFnInfo? c).isSome then continue
+    let some ci := env.find? c | continue
+    let keep := match ci with
+      | .thmInfo _ | .axiomInfo _ | .opaqueInfo _ | .inductInfo _ => extStmt.contains c
+      | .defnInfo d => extStmt.contains c || GaffyTex.predicate d.type
+      | _ => false
+    if !keep then continue
+    let some id := index[c]? | continue
+    if let some d ← findDocString? env c then docs := docs.push s!"[{id}, {str d}]"
+    texs := texs.push s!"[{id}, {str (GaffyTex.statement env ci)}, {str (GaffyTex.statementEnglish env ci)}, {refsJson env ci}]"
+    extCount := extCount + 1
   let t2 ← IO.monoMsNow
-  IO.eprintln s!"gaffy: {decls.size} declarations, {names.size - env.header.moduleNames.size} constants in {t2 - t1} ms"
+  IO.eprintln s!"gaffy: {decls.size} declarations, {names.size - env.header.moduleNames.size} constants, {extCount} external statements in {t2 - t1} ms"
   -- constant table: every name past the module names
   let mut consts : Array String := #[]
   let seen ← amemo.get

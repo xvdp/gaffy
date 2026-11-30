@@ -32,10 +32,12 @@ export interface VGraph {
     selfLoops: Set<NodeKey>;  // direct recursion
 }
 
+/** `alone`: keys left out without their members (Lean types shown as symbols: a structure that is also a namespace). */
 export function representative(
     nodes: Record<NodeKey, GNode>, key: NodeKey, collapsed: ReadonlySet<NodeKey>, hidden: ReadonlySet<NodeKey>,
+    alone: ReadonlySet<NodeKey> = NONE,
 ): NodeKey | null {
-    if (hidden.has(key)) return null;
+    if (hidden.has(key) || alone.has(key)) return null;
     let rep = key;
     for (const a of ancestors(nodes, key)) {
         if (hidden.has(a)) return null;
@@ -44,14 +46,17 @@ export function representative(
     return rep;
 }
 
+const NONE: ReadonlySet<NodeKey> = new Set();
+
 export function quotient(
     g: Subgraph, collapsed: ReadonlySet<NodeKey>, hidden: ReadonlySet<NodeKey>, seeds: readonly NodeKey[] = [],
+    alone: ReadonlySet<NodeKey> = NONE,
 ): VGraph {
     const rho = new Map<NodeKey, NodeKey | null>();
     const rep = (k: NodeKey) => {
         let r = rho.get(k);
         if (r === undefined) {
-            r = g.nodes[k] ? representative(g.nodes, k, collapsed, hidden) : null;
+            r = g.nodes[k] ? representative(g.nodes, k, collapsed, hidden, alone) : null;
             rho.set(k, r);
         }
         return r;

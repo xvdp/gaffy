@@ -81,7 +81,7 @@ const T_BAR: Row[] = [
 ];
 const T_MENU: Row[] = [
     ['Make Seed, Remove Seed', `${menu('gaffy.node.makeSeed')}, ${reg('gaffy.node.makeSeed')}`, "forwarded: `runCmd('makeSeed' | 'removeSeed')`"],
-    ['Open Callers / Open Called / Close Callers / Close Called (one layer)', `${menu('gaffy.node.openCallers')}, ${reg('gaffy.node.openCallers')}`, "forwarded: `runCmd('openUp' ...)` → `setSide`"],
+    ['commands gaffy.node.openCallers, openCalls, closeCallers, closeCalls (no menu entry)', reg('gaffy.node.openCallers'), "forwarded: `runCmd('openUp' ...)` → `setSide`"],
     ['Isolate Selection, Hide Selection', `${at(PKG, '"command": "gaffy.isolateSelection"', '"group": "2_selection@1"')}, ${reg('gaffy.sel.hide')}`, "forwarded: `runCmd('isolateSelection' | 'hideSelection')` (the selection, else the function right clicked; seeds stay)"],
     ['Show Hidden Neighbors...', `${menu('gaffy.node.showHidden')}, ${reg('gaffy.node.showHidden')}`, 'host quick pick: `hidden` minus the picked'],
     ['Collapse Class / Module / Package', `${menu('gaffy.node.collapseClass')}, ${reg('gaffy.node.collapseClass')}`, 'host `collapse(kinds)`: `collapsed` push'],
@@ -97,8 +97,8 @@ const T_MENU: Row[] = [
     ['canvas: Group namespaces, Tight groups, Reset graph, Reset Layout, Re-arrange, Unlock all, Expand collapsed', `${menu('gaffy.toggleBoxes')}, ${reg('gaffy.toggleBoxes')}`, 'host `boxes`, `tight`; the rest forwarded to `runCmd` (the Options Arrange entries)'],
 ];
 const T_OUT: Row[] = [
-    ['editor: gaffy> Call Hierarchy (up, dn); explorer: Call Hierarchies', `${reg('gaffy.graphCallers')}, ${reg('gaffy.graphFile')}`, '`createView`: a new view'],
-    ['editor: gaffy> Add to Call Graph', reg('gaffy.addToView'), 'seed added and joined (`view.joins`: closed, drawn with its call paths to the other seeds), `Session.refresh`, `Session.pathData`'],
+    ['editor, explorer: Show gaffy Tree', `${reg('gaffy.showTree')}, ${reg('gaffy.graphFile')}`, '`createView`: a new view, one level up and one down'],
+    ['editor, explorer: Add to gaffy Tree', `${reg('gaffy.addToView')}, ${reg('gaffy.addFile')}`, 'seeds added and joined (`view.joins`: drawn with their call paths to the other seeds), one level up and one down (`view.open` both), `Session.refresh`, `Session.pathData`'],
     ['VS Code undo, redo; an edit of the .gaffy text', at(EDIT, 'vscode.workspace.onDidChangeTextDocument((e) => {', 'async resolveCustomTextEditor('), 'the webview receives the text (`state`) and redraws'],
     ['saving a source file; renaming a file', at('src/host/extension.ts', 'onDidSaveTextDocument'), 'refresh of the views that show it'],
 ];
@@ -189,7 +189,7 @@ const PL = 'src/core/place.ts', ST = 'src/core/settle.ts';
 const drag = `<pre>
 drop: pointer delta in whole cells; zero cells: nothing   ${href(MAIN, 'const dc = Math.round((ev.x - ev.subject.x) / cw)')}
 ├── 1. units: a group with its content (selection ignored); a function with the functions hanging under it, or every selected
-│      function with those under it, once each, when one of several selected is dragged   ${href(MAIN, "units = !unit.startsWith('box:') && selected.has(d.key)")}
+│      function with those under it, once each, when one of several selected, or the anchor of Select Callers / Called, is dragged   ${href(MAIN, "units = !unit.startsWith('box:') && keys.has(d.key)")}
 ├── 2. drop spot: as dropped when no call loses its route and the dropped labels collide with nothing; else the
 │      nearest such spot up to 12 cells along the drag or sideways (1.5 s); else as dropped   ${href(MAIN, 'function settleDrop(')}
 ├── 3. stored: a locked unit moves its lock, any other its move   ${href(MAIN, 'function moveUnit(')}
@@ -209,7 +209,7 @@ drop: pointer delta in whole cells; zero cells: nothing   ${href(MAIN, 'const dc
 └── 6. the view saves the settled moves (at most 3 saves in a row) and pans so the still function keeps its spot   ${href(MAIN, 'function afterRender() {')}
 </pre>`;
 const DRAG: Row[] = [
-    ['which units move', at(MAIN, "units = !unit.startsWith('box:') && selected.has(d.key)"), 'a group header moves `box:<key>`; a label its unit (`vertexUnit`, `collapsed:<key>` for a collapsed group), or `topUnits` of the selection'],
+    ['which units move', at(MAIN, "units = !unit.startsWith('box:') && keys.has(d.key)"), 'a group header moves `box:<key>`; a label its unit (`vertexUnit`, `collapsed:<key>` for a collapsed group), or `topUnits` of the selection (with the anchor of Select Callers / Select Called when that is dragged)'],
     ['units of a selection', at(MAIN, 'function topUnits('), 'each selected function with its tree, skipping one inside another selected function\'s tree'],
     ['still function', at(MAIN, 'const still = [...doc!.view.seeds, ...sc.placement.pos.keys()]'), 'the first seed, else any function, outside what moves; none: the drop is a pan of everything'],
     ['drop accepted', at(MAIN, 'if (clean(dc, dr)) return [dc, dr];'), 'a probe redraw: no more unroutable calls, `collisions` of the dropped labels and frames zero; each probe settles (step 5), so the first spot usually passes'],

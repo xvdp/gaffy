@@ -17,8 +17,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
-    checkedUses, declAt, FLAG, spanAt, spansOf, IleanDecl, IleanModule, kindLabel, KernelData, moduleOfPath, parseIlean, parseKernel,
-    Part, partAt, scriptFor, statusOf, axiomNames, toolchainDir, validModule, valueStart,
+    checkedUses, declAt, FLAG, HIDDEN, isDataField, spanAt, spansOf, IleanDecl, IleanModule, kindLabel, KernelData, moduleOfPath, parseIlean, parseKernel,
+    Part, partAt, scriptFor, statusOf, axiomNames, toolchainDir, userName, validModule, valueStart,
 } from '../core/lean';
 import { externalPath } from '../core/langs';
 import { parseSteps, StepsData } from '../core/leansteps';
@@ -50,9 +50,28 @@ interface Pkg {
     kernelCheck?: Promise<void>;
     /** Export run started since the last change: a failed run waits for the next build. */
     kernelTried?: boolean;
+    /**
+     * Statements computed on demand (GaffyTexNames.lean) for constants the export leaves out (used only in proofs):
+     * name => LaTeX, English, docstring; kept in `<cache>.tex.json` while toolchain, lake-manifest.json and script match.
+     */
+    texExtra?: Promise<Map<string, TexEntry>>;
+    /** Names waiting for the next on-demand run (name => module, run end), names asked since load. */
+    texWaiting?: Map<string, { module: string; done: Promise<void>; resolve: () => void }>;
+    texAsked?: Set<string>;
+    texTimer?: ReturnType<typeof setTimeout>;
+    texRunning?: Promise<void>;
 }
 
+interface TexEntry { tex: string; en: string; doc: string; named: string[] }
+
 interface Located { pkg: Pkg; module: string; name: string }
+
+/** Constants a declaration uses, one group: own package, a Lake dependency (module root), or Lean core. */
+export interface LeanDeps { group: string; own: boolean; type: string[]; value: string[]; more: number }
+/** Names per part sent to the hover; the card shows fewer. */
+const DEPS_MAX = 200;
+/** Declaration keyword as written, after attributes and modifiers. */
+const DECL_KEYWORD = /^\s*(?:set_option\s+\S+\s+\S+\s+in\s+)*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|nonrec|partial|unsafe)\s+)*(theorem|lemma|def|abbrev|instance|structure|class|inductive|axiom|opaque|example)\b/;
 
 const exists = (p: string) => fs.stat(p).then(() => true, () => false);
 
@@ -250,16 +269,21 @@ export class LeanProvider {
      */
     async node(pkg: Pkg, module: string, name: string, acc: Record<NodeKey, GNode>, seed = false): Promise<NodeKey | undefined> {
         const external = !pkg.own.has(module);
-        // a seed from external code (a Mathlib constant): kept, its users in the package are the question
-        if (external && !seed && !(viewScope.getStore()?.external ?? this.includeExternal())) return undefined;
+        const kc = pkg.kernel?.consts.get(pkg.kernel.byName.get(name) ?? -1);
+        const isType = kc ? !!(kc.flags & FLAG.type) : undefined;
+        const isField = kc ? isDataField(kc) : undefined;
+        // a seed from external code (a Mathlib constant): kept, its users in the package are the question; a type or
+        // data field: kept for the symbols after its users' names (scene typeSymbols), drawn only while external code shows
+        if (external && !seed && !isType && !isField && !(viewScope.getStore()?.external ?? this.includeExternal())) return undefined;
         const file = await this.sourceOf(pkg, module);
         if (!file) return undefined;
         const { rel, root } = this.rel(pkg, file);
         const fileKey = `lean:${rel}`;
         const key = `${fileKey}#${name}`;
         this.located.set(key, { pkg, module, name });
-        // recorded: kept, unless the kernel export arrived after the record was made (status, kind)
-        if (acc[key] && acc[key].kind !== 'class' && (acc[key].decl !== undefined || !pkg.kernel)) return key;
+        // recorded: kept, unless the kernel export arrived after the record was made (status, kind, type flag)
+        if (acc[key] && acc[key].kind !== 'class' && (acc[key].decl !== undefined || !pkg.kernel)
+            && (isType === undefined || (!!acc[key].leanType === isType && !!acc[key].leanField === isField))) return key;
         // folders
         let parent: NodeKey | null = null;
         const dirs = path.posix.dirname(rel);
@@ -302,7 +326,8 @@ export class LeanProvider {
             key, kind: acc[key]?.kind === 'class' ? 'class' : 'function', name: segs[segs.length - 1], qual: name, module, parent, uri, path: rel,
             line: d ? d.sel[0] : ci?.line ? ci.line - 1 : undefined, character: d ? d.sel[1] : undefined,
             hash, detail: doc ? doc.split('\n').find((l) => l.trim())?.trim().slice(0, 200) : undefined, external,
-            decl: kindLabel(ci), proof, axioms: all.length ? all : undefined,
+            decl: kindLabel(ci), proof, axioms: all.length ? all : undefined, leanType: ci && ci.flags & FLAG.type ? true : undefined,
+            leanField: ci && isDataField(ci) ? true : undefined,
         };
         return key;
     }
@@ -313,7 +338,7 @@ export class LeanProvider {
         if (hit) return hit;
         if (!n?.uri || !n.qual) return undefined;
         const uri = vscode.Uri.parse(n.uri);
-        const pkg = await this.pkgOf(uri);
+        const pkg = await this.projectOf(uri);
         const module = pkg && (n.module || (await this.moduleOf(pkg, uri.fsPath)));
         if (!pkg || !module) return undefined;
         const at = { pkg, module, name: n.qual };
@@ -324,7 +349,7 @@ export class LeanProvider {
     // ---- provider interface (lsp.ts delegates `.lean` files and `lean:` keys) --------------------------------------
 
     private async at(uri: vscode.Uri): Promise<{ pkg: Pkg; module: string; m: IleanModule }> {
-        const pkg = await this.pkgOf(uri);
+        const pkg = await this.projectOf(uri);
         if (!pkg) throw new Error(`${path.basename(uri.fsPath)} is not inside a Lake package (lean-toolchain and lakefile) of a workspace folder`);
         const module = await this.moduleOf(pkg, uri.fsPath);
         const m = module ? await this.ilean(pkg, module) : undefined;
@@ -391,10 +416,11 @@ export class LeanProvider {
     /**
      * Hover text of a declaration as written: a theorem's statement (start to its value, `:=`), any other
      * declaration whole (a `def P : Prop := ...` holds its proposition in the value); docstring left out; at most 40
-     * lines. `hidden`: with external code left out, the external constants it uses by part (`mode`: as the view's uses).
+     * lines. `keyword`: declaration keyword as written (`lemma` expands to `theorem`). `deps`: constants it uses by
+     * part (`mode`: as the view's uses), grouped: own package, each Lake dependency by module root, Lean core.
      */
-    async hover(key: NodeKey, n: GNode | undefined, mode: 'checked' | 'written', external: boolean, standard: boolean):
-        Promise<{ code?: string; tex?: string; en?: string; doc?: string; hidden?: { type: string[]; value: string[]; core: string[] } }> {
+    async hover(key: NodeKey, n: GNode | undefined, mode: 'checked' | 'written'):
+        Promise<{ code?: string; keyword?: string; tex?: string; en?: string; doc?: string; named?: string[]; deps?: LeanDeps[]; pending?: Promise<void> }> {
         const at = await this.locate(key, n);
         if (!at) return {};
         const m = await this.ilean(at.pkg, at.module);
@@ -402,31 +428,30 @@ export class LeanProvider {
         const file = await this.sourceOf(at.pkg, at.module);
         const ls = file ? await this.fileLines(file) : undefined;
         let code: string | undefined;
+        let keyword: string | undefined;
         if (d && ls) {
             // first line after the docstring
             let first = d.range[0];
             if (ls[first]?.trimStart().startsWith('/--')) { while (first < d.range[2] && !ls[first].includes('-/')) first++; first++; }
             const head = ls.slice(first, Math.min(d.range[2], first + 39) + 1);
-            const theorem = n?.decl ? n.decl === 'theorem'
-                : /^\s*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|nonrec|partial|unsafe)\s+)*(?:theorem|lemma)\b/.test(head.join('\n'));
+            keyword = DECL_KEYWORD.exec(head.join('\n'))?.[1];
+            const theorem = n?.decl ? n.decl === 'theorem' : keyword === 'theorem' || keyword === 'lemma';
             const end = theorem ? valueStart(ls, d) : undefined;
             const text = end && end.line >= first && end.line < first + 40 ? ls.slice(first, end.line + 1) : head;
             if (end && text !== head) text[text.length - 1] = text[text.length - 1].slice(0, end.col);
             code = text.join('\n').trimEnd().slice(0, 3000) || undefined;
         }
-        const tex = at.pkg.kernel?.tex.get(at.name), en = at.pkg.kernel?.en.get(at.name), doc = at.pkg.kernel?.docs.get(at.name);
-        if (external && standard) return { code, tex, en, doc };
-        // constants the view leaves out: Lake dependencies by part (external code off), Lean core (standard library off)
-        const hidden = { type: [] as string[], value: [] as string[], core: [] as string[] };
+        const { tex, en, doc, named, pending } = await this.texOf(at);
+        const groups = new Map<string, { type: Set<string>; value: Set<string> }>();
         const k = at.pkg.kernel;
         const kd = k?.decls.get(at.name);
-        const isCore = (module: string) => /^(Init|Std|Lean|Lake)(\.|$)/.test(module);
+        const project = path.basename(at.pkg.root);
+        const groupOf = (module: string) => (at.pkg.own.has(module) ? project : /^(Init|Std|Lean|Lake)(\.|$)/.test(module) ? 'Core' : module.split('.')[0]);
         const add = (name: string, module: string | undefined, part: Part) => {
-            if (!module || at.pkg.own.has(module)) return;
-            const core = isCore(module);
-            if (core ? standard && external : external) return;
-            const l = core ? hidden.core : hidden[part];
-            if (!l.includes(name) && l.length < 60) l.push(name);
+            if (!module || name === at.name) return;
+            const g = groupOf(module);
+            if (!groups.has(g)) groups.set(g, { type: new Set(), value: new Set() });
+            groups.get(g)![part].add(name);
         };
         if (mode === 'checked' && k && kd) {
             for (const u of checkedUses(k, kd, FLAG.instance | FLAG.classProjection | FLAG.generated)) add(u.name, k.consts.get(k.byName.get(u.name) ?? -1)?.module, u.part);
@@ -438,7 +463,157 @@ export class LeanProvider {
                 add(u.target, u.module, partAt(start, u.line, u.col));
             }
         }
-        return { code, tex, en, doc, hidden: hidden.type.length || hidden.value.length || hidden.core.length ? hidden : undefined };
+        // own package first, Lean core last, Lake dependencies between (Mathlib first)
+        const rank = (g: string) => (g === project ? 0 : g === 'Core' ? 3 : g === 'Mathlib' ? 1 : 2);
+        const deps = [...groups].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b)).map(([group, u]) => ({
+            group, own: group === project, type: [...u.type].slice(0, DEPS_MAX), value: [...u.value].slice(0, DEPS_MAX),
+            more: Math.max(0, u.type.size - DEPS_MAX) + Math.max(0, u.value.size - DEPS_MAX),
+        }));
+        return { code, keyword, tex, en, doc, named, deps: deps.length ? deps : undefined, pending };
+    }
+
+    // ---- statements of constants outside the package export ------------------------------------------------------
+
+    /**
+     * Package of a file as the workspace project sees it: a dependency's file (`.lake/packages/<name>/...`) through
+     * the project holding it (its export: status, statements; dependencies get no export of their own).
+     */
+    private async projectOf(uri: vscode.Uri): Promise<Pkg | undefined> {
+        const pkg = await this.pkgOf(uri);
+        return pkg && this.hostOf(pkg);
+    }
+
+    /** Package whose `.lake/packages` holds `pkg` (the workspace project of a dependency), else `pkg`. */
+    private async hostOf(pkg: Pkg): Promise<Pkg> {
+        const i = pkg.root.lastIndexOf(`${path.sep}.lake${path.sep}packages${path.sep}`);
+        if (i < 0) return pkg;
+        const root = pkg.root.slice(0, i);
+        let p = this.pkgs.get(root);
+        if (!p) { p = this.load(root, pkg.folder); this.pkgs.set(root, p); }
+        return (await p) ?? pkg;
+    }
+
+    /**
+     * Statement of a constant: the export of its package, else of the workspace project holding it (external
+     * constants its statements use), else computed on demand: `pending` ends when that run does (theorems,
+     * definitions, structures; not instances, projections or generated constants; once per name).
+     */
+    private async texOf(at: Located): Promise<{ tex?: string; en?: string; doc?: string; named?: string[]; pending?: Promise<void> }> {
+        const of = (k: KernelData) => ({ tex: k.tex.get(at.name), en: k.en.get(at.name), doc: k.docs.get(at.name), named: k.named.get(at.name) });
+        const own = at.pkg.kernel;
+        if (own?.tex.has(at.name)) return of(own);
+        const host = await this.hostOf(at.pkg);
+        const k = host === at.pkg ? own : await this.kernelFor(host, false);
+        if (k?.tex.has(at.name)) return of(k);
+        const extra = (await this.texExtra(host)).get(at.name);
+        const doc = k?.docs.get(at.name) ?? own?.docs.get(at.name);
+        if (extra) return { tex: extra.tex || undefined, en: extra.en || undefined, doc: extra.doc || doc, named: extra.named.length ? extra.named : undefined };
+        // on demand: a constant of the export's table, with a statement of its own
+        const ci = k?.consts.get(k.byName.get(at.name) ?? -1);
+        const skip = FLAG.instance | FLAG.generated | FLAG.classProjection | FLAG.projection;
+        if (!ci || ci.kind > 4 || ci.flags & skip || host.texAsked?.has(at.name)) return { doc };
+        const module = ci.module ?? at.module;
+        return { doc, pending: this.texRequest(host, at.name, module) };
+    }
+
+    private texUri(host: Pkg): vscode.Uri {
+        const c = this.cacheUri(host);
+        return vscode.Uri.joinPath(c, '..', path.basename(c.fsPath).replace(/\.json$/, '.tex.json'));
+    }
+
+    private async texScript(host: Pkg): Promise<string | undefined> {
+        const dir = this.scriptsDir();
+        const pick = dir ? scriptFor(host.toolchain, await fs.readdir(dir).catch(() => [] as string[])) : undefined;
+        const script = dir && pick ? path.join(dir, pick.dir, 'GaffyTexNames.lean') : undefined;
+        return script && (await exists(script)) ? this.assemble(script) : undefined;
+    }
+
+    /** Statements on demand stay valid while toolchain, dependency versions (lake-manifest.json) and script match. */
+    private async texFingerprint(host: Pkg, runnable: string): Promise<string> {
+        const h = createHash('sha256').update(host.toolchain).update('\u0000');
+        h.update(await fs.readFile(path.join(host.root, 'lake-manifest.json')).catch(() => Buffer.alloc(0))).update('\u0000');
+        h.update(await fs.readFile(runnable).catch(() => Buffer.alloc(0)));
+        return h.digest('hex');
+    }
+
+    private texExtra(host: Pkg): Promise<Map<string, TexEntry>> {
+        host.texExtra ??= (async () => {
+            const out = new Map<string, TexEntry>();
+            const runnable = await this.texScript(host);
+            if (!runnable) return out;
+            const j = await fs.readFile(this.texUri(host).fsPath, 'utf8').then((t) => JSON.parse(t) as Record<string, unknown>, () => undefined);
+            if (!j || j.gaffy !== 'lean-tex' || j.fingerprint !== (await this.texFingerprint(host, runnable)) || typeof j.tex !== 'object' || !j.tex) return out;
+            for (const [name, v] of Object.entries(j.tex as Record<string, unknown>)) {
+                if (!Array.isArray(v) || !v.slice(0, 3).every((x) => typeof x === 'string')) continue;
+                const named = Array.isArray(v[3]) ? v[3].filter((x: unknown): x is string => typeof x === 'string').slice(0, 20) : [];
+                out.set(name, { tex: v[0].slice(0, 20000), en: (v[1] ?? '').slice(0, 20000), doc: (v[2] ?? '').slice(0, 4000), named });
+            }
+            return out;
+        })();
+        return host.texExtra;
+    }
+
+    /** Queues a name for the next on-demand run of `host` (batched over 300 ms); resolves when that run ends. */
+    private texRequest(host: Pkg, name: string, module: string): Promise<void> {
+        host.texAsked ??= new Set();
+        host.texWaiting ??= new Map();
+        const w = host.texWaiting.get(name);
+        if (w) return w.done;
+        if (!vscode.workspace.isTrusted || vscode.workspace.getConfiguration('gaffy').get<boolean>('leanKernel') === false
+            || name.includes(':') || !validModule(module)) return Promise.resolve();
+        let resolve = () => {};
+        const done = new Promise<void>((r) => { resolve = r; });
+        host.texWaiting.set(name, { module, done, resolve });
+        clearTimeout(host.texTimer);
+        host.texTimer = setTimeout(() => { host.texRunning = (host.texRunning ?? Promise.resolve()).then(() => this.texRun(host)); }, 300);
+        return done;
+    }
+
+    /** One on-demand run: the waiting names, their modules imported; results kept in memory and in `<cache>.tex.json`. */
+    private async texRun(host: Pkg): Promise<void> {
+        const batch = [...(host.texWaiting ?? new Map())];
+        host.texWaiting?.clear();
+        if (!batch.length) return;
+        for (const [name] of batch) host.texAsked?.add(name);
+        const finish = () => { for (const [, w] of batch) w.resolve(); };
+        const lake = await this.lake();
+        const runnable = await this.texScript(host);
+        if (!lake || !runnable) { finish(); return; }
+        const tmp = path.join(os.tmpdir(), `gaffy-tex-${process.pid}-${Date.now()}.json`);
+        const mods = [...new Set(batch.map(([, w]) => w.module))];
+        const args = ['env', 'lean', '--run', runnable, tmp, ...mods.map((m) => `M:${m}`), ...batch.map(([n]) => `N:${n}`)];
+        const run = new Promise<void>((resolve) => {
+            const child = spawn(lake, args, { cwd: host.root, stdio: ['ignore', 'ignore', 'pipe'] });
+            let err = '';
+            child.stderr.on('data', (b: Buffer) => { err = (err + b.toString()).slice(-2000); });
+            child.on('error', (e) => { this.warnOnce(`tex:${e.message}`, `gaffy: lake: ${e.message}`); resolve(); });
+            child.on('close', (code) => void (async () => {
+                try {
+                    if (code !== 0) { this.warnOnce(`tex:${code}`, `gaffy: Lean statements on demand failed (exit ${code}): ${err.trim().split('\n').slice(-2).join(' | ').slice(0, 300)}`); return; }
+                    const j = JSON.parse(await fs.readFile(tmp, 'utf8')) as { gaffy?: string; tex?: unknown };
+                    if (j.gaffy !== 'lean-tex' || !Array.isArray(j.tex)) return;
+                    const extra = await this.texExtra(host);
+                    for (const r of j.tex) {
+                        if (!Array.isArray(r) || !r.slice(0, 4).every((x) => typeof x === 'string')) continue;
+                        const named = Array.isArray(r[4]) ? r[4].filter((x: unknown): x is string => typeof x === 'string').slice(0, 20).map(userName) : [];
+                        extra.set(userName(r[0]), { tex: r[1].slice(0, 20000), en: r[2].slice(0, 20000), doc: r[3].slice(0, 4000), named });
+                    }
+                    const out = this.texUri(host);
+                    await noLinks(host.folder.uri, out);
+                    await fs.mkdir(path.dirname(out.fsPath), { recursive: true });
+                    await fs.writeFile(out.fsPath, JSON.stringify({ gaffy: 'lean-tex', format: 1, fingerprint: await this.texFingerprint(host, runnable),
+                        tex: Object.fromEntries([...extra].map(([n, e]) => [n, [e.tex, e.en, e.doc, e.named]])) }) + '\n');
+                } catch (e) {
+                    this.warnOnce(`tex:${(e as Error).message}`, `gaffy: Lean statements on demand: ${(e as Error).message}`);
+                } finally {
+                    await fs.rm(tmp, { force: true }).catch(() => undefined);
+                    resolve();
+                }
+            })());
+        });
+        vscode.window.setStatusBarMessage(`gaffy: LaTeX of ${batch.length} Lean statement${batch.length > 1 ? 's' : ''} (Lean, about 10 s)`, run);
+        await run;
+        finish();
     }
 
     /** Uses of a declaration: checked (kernel export) when the view asks and the export is ready, else written. */
@@ -462,8 +637,10 @@ export class LeanProvider {
         };
         const kd = k?.decls.get(name);
         if (viewScope.getStore()?.lean === 'checked' && k && kd) {
-            for (const u of checkedUses(k, kd)) {
+            // Lean core left out, except its types and data fields (ℕ, ℤ, .fst: symbols after the name)
+            for (const u of checkedUses(k, kd, HIDDEN & ~FLAG.core)) {
                 const c = k.consts.get(k.byName.get(u.name) ?? -1);
+                if (c && c.flags & FLAG.core && !(c.flags & FLAG.type) && !isDataField(c)) continue;
                 await push(u.name, c?.module, u.part, firstLine.get(u.name));
             }
             return out;
@@ -639,6 +816,8 @@ export class LeanProvider {
         }
         await pkg.kernelCheck;
         if (pkg.kernel || !start || pkg.kernelRun || pkg.kernelTried) return pkg.kernel;
+        // a dependency (Mathlib under .lake/packages): its constants come with the project's export
+        if (pkg.root.includes(`${path.sep}.lake${path.sep}packages${path.sep}`)) return pkg.kernel;
         if (!vscode.workspace.isTrusted) { this.warnOnce(`trust:${pkg.root}`, 'gaffy: Lean kernel dependencies need a trusted workspace (lake runs the package configuration); written uses only'); return pkg.kernel; }
         if (vscode.workspace.getConfiguration('gaffy').get<boolean>('leanKernel') === false) return pkg.kernel;
         pkg.kernelTried = true;

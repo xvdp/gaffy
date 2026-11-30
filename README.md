@@ -65,7 +65,7 @@ VSCode context
 
 gaffy context
 - RMB on the gaffy canvas. General fuynctions for the graph, Save, Export, clear. etc.
-- RMB over a file in the VS Code explorer. Callers for all functions in a file.
+- RMB over a file in the VS Code explorer. Show gaffy Tree, Add to gaffy Tree: all functions in the file, one level up and one down.
 - Top toolbar, Options. 
 
 Examples of interactions with 1, 3 and 5, below.
@@ -74,9 +74,7 @@ Examples of interactions with 1, 3 and 5, below.
 ## VS Code tab > RMB over a function >  menu > 
 
 ```
-gaffy> Call Hierarchy (up)  # similar to VS Code Show Call Hierarchy: upstream callers
-gaffy> Call Hierarchy (dn)  # downstream calls. Generates the same graph `seed` expanded once into callers.
-    Expanding the graph a couple more times crosses from CUDA to python.
+`Show gaffy Tree`     # creates a caller and called graph.
 
 >> └─▶> folded caller | call. Click to expand.
  ────▶    expanded calls. Click on arrowheads collapse.
@@ -93,7 +91,7 @@ Select and delete a closes callers. Code can be filtered by folders.
 
 <small>Example parses thru https://github.com/Anttwo/MILo </small>
 ```
-gaffy> Add to Call Graph    # adds a new `seed` to the graph, which automatically expands calls linking functions, colored purple.
+`Add to gaffy Tree`  # adds a new `seed` to the tree, expanding and colouring nodes on paths between seeds.
 ```
 
 <p align="left">
@@ -160,10 +158,25 @@ Saves .txt and .md
                                          ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 </pre>
 
-Other interactions should be mostly intuitive: function grouping, edge styles etc. 
+Other interactions should be mostly intuitive: function grouping, edge styles etc. Select a node and Delete, hides it. Shift+Click expands selection ( I know, it should be Ctrl+Click...). 
 
+## Lean
+As GRH was proved when I was writing this, I added Lean target and changed a bit the visual syntax specifically for lean. Relies on the compiled lake output. 
 
-## Layout debug: from Options menu
+Specific to lean.
+* Arrow heads replaced by `::` for statements, `:=` theorems or lemmas, and `∎` when prooved without `sorryAx`. 
+* mathlib toggle in toolbar. Types definitions can be shown as nodes or optionally as eggyolk colored symbol suffixes to statements.
+* Optional $LaTeX$ and English autotranslate of the lean statement on a hover window. Includes dependency listing. Copiable.
+* Ungrouped default view. Caveat: lines tangle a bit.
+
+I don't know how useful this is but it was a fun way to read the proof for me. 
+The example is from the `ghr-compact/` version of  https://github.com/lsernau/grh-lean/.  
+
+<p align="left">
+  <img src="./images/gaffyzer0.png" alt="Editor right click on a function: gaffy> Call Hierarchy (up)" width="99%" align="middle">
+</p> 
+
+## Layout debug, from Options menu
 
 Open ended graphs are always tangled, instead of using spring models I relied in heuristics, But those also tangle.
 To manage that I added a debug mode, which allows individual heuristic rules to be turned off.

@@ -59,6 +59,8 @@ let focusKey: NodeKey | undefined = api.getState()?.focus;
 let selected = new Set<NodeKey>();
 const callKey = (p: { from: NodeKey; to: NodeKey }) => `${p.from}\u0000${p.to}`;
 let selCalls = new Set<string>();     // selected calls (callKey, drawn direction)
+/** Select Callers, Select Called: the right-clicked function, outside the selection; dragging it drags the selection. */
+let selAnchor: { key: NodeKey; of: Set<NodeKey> } | undefined;
 let optsOpen = false;                 // Options pulldown open
 let anchor: { key: NodeKey; at?: [number, number] } | undefined;   // vertex pinned on screen across layouts
 let busy = false;
@@ -185,11 +187,13 @@ window.addEventListener('message', (ev) => {
     } else if (m.type === 'hoverText') {
         if (typeof m.key === 'string') {
             hoverText.set(m.key, typeof m.code === 'string' && m.code ? String(m.code).slice(0, 3000) : null);
-            // Lean: source text as written; external constants used, hidden from the view
-            const names = (x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string').slice(0, 60) : []);
+            // Lean: source text as written, keyword as written, constants used per group (lean.ts LeanDeps)
+            const names = (x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === 'string').slice(0, 200) : []);
             const text = (x: unknown, n: number) => (typeof x === 'string' && x ? x.slice(0, n) : undefined);
-            if (m.lang === 'lean') hoverLean.set(m.key, { tex: text(m.tex, 20000), en: text(m.en, 20000), doc: text(m.doc, 2000), hidden: m.hidden && typeof m.hidden === 'object'
-                ? { type: names(m.hidden.type), value: names(m.hidden.value), core: names(m.hidden.core) } : undefined });
+            const deps = Array.isArray(m.deps) ? m.deps.filter((g: any) => g && typeof g.group === 'string').slice(0, 40).map((g: any) => ({
+                group: String(g.group).slice(0, 80), own: g.own === true, type: names(g.type), value: names(g.value), more: Number(g.more) || 0 })) : undefined;
+            if (m.lang === 'lean') hoverLean.set(m.key, { keyword: text(m.keyword, 20), tex: text(m.tex, 20000), en: text(m.en, 20000), doc: text(m.doc, 4000),
+                named: names(m.named).slice(0, 20), deps, pending: m.pending === true });
         }
         if (card && card.key === m.key) cardRender();
     } else if (m.type === 'note') {
@@ -614,11 +618,23 @@ function render() {
                 .append('title').text(markerTitle(d.key, 'up'));
         }
         t.append('tspan').text(base);
-        if (dec.post) t.append('tspan').text(dec.post);
+        // Lean type symbols after the name (scene typeSymbols): a click opens the type's declaration
+        const syms = dec.types ?? [];
+        const symText = syms.map((x) => ` ${x.text}`).join('');
+        const tag = syms.length && dec.post.endsWith(symText) ? dec.post.slice(0, dec.post.length - symText.length) : dec.post;
+        if (tag) t.append('tspan').text(tag);
+        if (tag !== dec.post) for (const x of syms) {
+            t.append('tspan').text(' ');
+            const sp = t.append('tspan').attr('class', x.key ? 'tysym' : 'tysym more').text(x.text);
+            const q = x.key ? sc.graph.nodes[x.key]?.qual ?? x.text : '';
+            sp.append('title').text(x.key ? `${q}: a ${sc.graph.nodes[x.key]?.leanField ? 'field' : 'type'} it uses; click: its declaration` : 'more types and fields');
+            if (x.key) sp.on('mousedown', (ev: MouseEvent) => ev.stopPropagation())
+                .on('click', (ev: MouseEvent) => { ev.stopPropagation(); api.postMessage({ type: 'openAt', key: x.key }); });
+        }
     });
     // hover card in place of a native title: language-server signature, parameters stacked, then tooltip lines
     nodes
-        .on('mouseenter.card mousemove.card', (ev: MouseEvent, d) => (onName(ev, d) ? cardShow(ev, d) : cardHide()))
+        .on('mouseenter.card mousemove.card', (ev: MouseEvent, d) => { if (!dragging) (onName(ev, d) ? cardShow(ev, d) : cardHide()); })
         .on('mouseleave.card', () => cardHideSoon());
     nodes
         .on('click', (ev: MouseEvent, d) => {
@@ -1031,7 +1047,18 @@ function labelClass(d: LabelSpan): string {
 /** Language-server hover code per vertex (null: none), asked once per session (host `hover`). */
 const hoverText = new Map<NodeKey, string | null>();
 /** Lean hover extras per vertex: external constants used, hidden from the view (type, value). */
-const hoverLean = new Map<NodeKey, { tex?: string; en?: string; doc?: string; hidden?: { type: string[]; value: string[]; core: string[] } }>();
+/** Lean hover data: keyword as written, statement LaTeX and reading, docstring, constants used per group. */
+interface LeanHover {
+    keyword?: string; tex?: string; en?: string; doc?: string;
+    /** Statement being computed on demand (lean.ts `texOf`): the card comes again when it is done. */
+    pending?: boolean;
+    /** A theorem stated by name (GaffyTex.byName): the propositions it points to; the card shows the source. */
+    named?: string[];
+    deps?: { group: string; own: boolean; type: string[]; value: string[]; more: number }[];
+}
+const hoverLean = new Map<NodeKey, LeanHover>();
+/** Names per dependency line on the card. */
+const DEPS_SHOWN = 24;
 let card: { key: NodeKey; d: LabelSpan; x: number; y: number; top: number } | undefined;
 let cardTimer: ReturnType<typeof setTimeout> | undefined;
 let cardNext: { d: LabelSpan; x: number; y: number; top: number } | undefined;   // card waiting for CARD_DELAY
@@ -1039,15 +1066,27 @@ let cardNext: { d: LabelSpan; x: number; y: number; top: number } | undefined;  
 const CARD_DELAY = (window as unknown as { gaffyPreview?: boolean }).gaffyPreview ? 0 : 350;
 
 /** Pointer on the function name, past the `>> ` of callers off screen (that marker has its own title). */
+/** Pointer on the name: past the `>>` marker, before the tag and type symbols. */
 function onName(ev: MouseEvent, d: LabelSpan): boolean {
-    const pre = scene?.decor.get(d.key)?.pre.length ?? 0;
-    return rootPoint(ev)[0] / cw - d.col >= pre;
+    const dec = scene?.decor.get(d.key);
+    const c = rootPoint(ev)[0] / cw - d.col;
+    return c >= (dec?.pre.length ?? 0) && c < d.text.length - (dec?.post.length ?? 0);
 }
 
 function cardShow(ev: MouseEvent, d: LabelSpan) {
     // the label's rectangle on screen: the card opens below it (above when no room), not over the graph at the pointer
     const r = ((ev.target as Element | null)?.closest?.('.labels g') as Element | null)?.getBoundingClientRect();
-    const at = r ? { x: r.left, y: r.bottom, top: r.top } : { x: ev.clientX, y: ev.clientY, top: ev.clientY };
+    cardOpen(d, r ? { x: r.left, y: r.bottom, top: r.top } : { x: ev.clientX, y: ev.clientY, top: ev.clientY });
+}
+
+/** Card of the label drawn for `key`, at its current place (after a drag: the label where it dropped). */
+function cardAgain(key: NodeKey) {
+    const g = root.select('.labels').selectAll<SVGGElement, LabelSpan>('g').filter((x) => x.key === key);
+    const r = g.node()?.getBoundingClientRect();
+    if (r) cardOpen(g.datum(), { x: r.left, y: r.bottom, top: r.top });
+}
+
+function cardOpen(d: LabelSpan, at: { x: number; y: number; top: number }) {
     if (card?.key === d.key) return;
     if (cardNext?.d.key === d.key) return;
     cardHide();
@@ -1138,27 +1177,50 @@ function cardRender() {
     const name = scene.graph.nodes[card.key]?.name ?? '';
     const lean = hoverLean.get(card.key);
     el.classed('wide', card.key.startsWith('lean:'));
-    // copy: the text shown (Lean, signature), and the LaTeX in mathematics mode; the host writes the clipboard
+    // card text for the copy icon, in card order: docstring, statement (LaTeX in `$$`, else source), reading, details
+    const copy: string[] = [];
+    // copy, as VS Code and Lean hovers: two overlapping rectangles at the top right while the pointer is on the card
     if (code) {
-        const bar = el.append('div').attr('class', 'copybar');
-        const copy = (label: string, title: string, text: string) => bar.append('button').text(label).attr('title', title)
-            .on('click', (ev: MouseEvent) => { ev.stopPropagation(); api.postMessage({ type: 'copy', text: text.slice(0, 20000) }); });
-        copy('copy', lean ? 'copy the statement as written (Lean)' : 'copy the signature', code);
-        if (lean?.tex && doc?.view.leanMath) copy('copy LaTeX', 'copy the statement as LaTeX', lean.tex.split('\n').join(' \\\\\n'));
+        const b = el.append('div').attr('class', 'copyicon').attr('title', 'Copy').attr('role', 'button');
+        b.html('<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5.5" y="1.5" width="9" height="9" rx="1.5"/><rect x="1.5" y="5.5" width="9" height="9" rx="1.5" class="front"/></svg>');
+        b.on('mousedown', (ev: MouseEvent) => { ev.preventDefault(); ev.stopPropagation(); })
+            .on('click', (ev: MouseEvent) => {
+                ev.stopPropagation();
+                api.postMessage({ type: 'copy', text: copy.join('\n\n').slice(0, 20000) });
+                b.classed('done', true).attr('title', 'Copied');
+                setTimeout(() => b.classed('done', false).attr('title', 'Copy'), 1200);
+            });
     }
     if (code === '') el.append('div').attr('class', 'sig').text('...');
     else if (code && lean) {
-        const math = doc?.view.leanMath;
-        if (lean.doc) el.append('div').attr('class', 'leandoc').text(visible(lean.doc));
-        if (math && lean.tex) mathBlock(el, lean.tex, lean.en);
-        else if (math) {
-            el.append('div').attr('class', 'mathnote').text('mathematics needs the kernel export (setting gaffy.leanKernel); as written:');
+        const math = doc?.view.leanMath !== 'lean';
+        if (lean.doc) { docBlock(el, lean.doc); copy.push(lean.doc); }
+        if (math && lean.named?.length) {
+            // stated by name: the source reads better than \operatorname{Name}; the names open their definitions
+            const note = el.append('div').attr('class', 'mathnote byname').text('statement by name: ');
+            lean.named.forEach((q, i) => {
+                if (i) note.append('span').text(', ');
+                const g = scene!.graph;
+                const target = g.edges.find((e) => e.from === card!.key && g.nodes[e.to]?.qual === q)?.to
+                    ?? Object.values(g.nodes).find((x) => x.qual === q && x.kind !== 'module')?.key;
+                const a = note.append('span').attr('class', target ? 'ref' : null).text(q);
+                if (target) a.attr('title', `${q}: its definition`).on('click', (ev: MouseEvent) => { ev.stopPropagation(); api.postMessage({ type: 'openAt', key: target }); });
+            });
             const sig = el.append('div').attr('class', 'sig lean');
             for (const line of code.split('\n').slice(0, 40)) sig.append('div').text(visible(line) || ' ');
+            copy.push(`\`\`\`lean\n${code}\n\`\`\``);
+        } else if (math && lean.tex) {
+            mathBlock(el, lean.tex, lean.en);
+            const rows = lean.tex.split('\n').filter((r) => r.trim());
+            copy.push(rows.length > 1 ? `$$\n\\begin{array}{l}\n${rows.join(' \\\\\n')}\n\\end{array}\n$$` : `$$ ${rows[0] ?? ''} $$`);
+            if (lean.en) copy.push(lean.en);
         } else {
+            if (math) el.append('div').attr('class', 'mathnote').text(lean.pending ? 'mathematics: computing (Lean, about 10 s); as written:'
+                : 'mathematics needs the kernel export (setting gaffy.leanKernel); as written:');
             // Lean: lines as written, no signature layout
             const sig = el.append('div').attr('class', 'sig lean');
             for (const line of code.split('\n').slice(0, 40)) sig.append('div').text(visible(line) || ' ');
+            copy.push(`\`\`\`lean\n${code}\n\`\`\``);
         }
     } else if (code) {
         const sig = el.append('div').attr('class', 'sig');
@@ -1166,18 +1228,57 @@ function cardRender() {
             const row = sig.append('div');
             for (const r of line) row.append('span').attr('class', r.c ?? null).text(visible(r.t));
         }
+        copy.push(code);
     }
-    el.append('div').attr('class', 'meta').text(tooltip(card.d));
-    if (lean?.hidden) {
-        const theorem = scene.graph.nodes[card.key]?.decl === 'theorem';
-        const h = el.append('div').attr('class', 'meta hidden');
-        if (lean.hidden.type.length || lean.hidden.value.length) h.append('div').text('Mathlib and other dependencies used (hidden):');
-        if (lean.hidden.type.length) h.append('div').text(visible(`${theorem ? 'statement' : 'type'}: ${lean.hidden.type.join(', ')}`));
-        if (lean.hidden.value.length) h.append('div').text(visible(`${theorem ? 'proof' : 'value'}: ${lean.hidden.value.join(', ')}`));
-        if (lean.hidden.core.length) h.append('div').text(visible(`Lean core used (hidden): ${lean.hidden.core.join(', ')}`));
+    const meta = tooltip(card.d, lean);
+    el.append('div').attr('class', 'meta').text(meta);
+    copy.push(meta);
+    if (lean?.deps?.length) {
+        // constants used: own package, Lake dependencies, Lean core; statement or proof (type or value for definitions)
+        const n = scene.graph.nodes[card.key];
+        const theorem = n?.decl === 'theorem' || lean.keyword === 'theorem' || lean.keyword === 'lemma';
+        const list = (xs: string[], more: number) => {
+            const rest = xs.length - DEPS_SHOWN + more;
+            return xs.slice(0, DEPS_SHOWN).join(', ') + (rest > 0 ? `, ... +${rest} more` : '');
+        };
+        const lines = ['Depends on'];
+        for (const g of lean.deps) {
+            lines.push(g.group);
+            if (g.type.length) lines.push(`  ${theorem ? 'statement' : 'type'}: ${list(g.type, 0)}`);
+            if (g.value.length) lines.push(`  ${theorem ? 'proof' : 'value'}: ${list(g.value, g.more)}`);
+        }
+        const h = el.append('div').attr('class', 'meta deps');
+        for (const l of lines) h.append('div').attr('class', l.startsWith('  ') ? 'part' : l === 'Depends on' ? 'head' : 'group').text(visible(l.trim()));
+        copy.push(lines.join('\n'));
     }
     el.style('display', 'block');
     cardPlace();
+}
+
+/** KaTeX into `el` (no `\\href`, `\\url`, `\\html...`: trust off); the source text on failure. */
+function texInto(el: HTMLElement, src: string, display = false) {
+    try { katex.render(src, el, { throwOnError: false, displayMode: display, output: 'html', strict: 'ignore', trust: false, maxSize: 20, maxExpand: 1000 }); }
+    catch { el.textContent = visible(src); }
+}
+
+/**
+ * Docstring (Markdown) as text: paragraphs at blank lines, a line break before list items, other line breaks as
+ * spaces; `code` spans; `$...$` and `$$...$$` typeset.
+ */
+function docBlock(el: any, text: string) {
+    const box = el.append('div').attr('class', 'leandoc');
+    for (const para of text.trim().split(/\n[ \t]*\n/)) {
+        const p = box.append('p');
+        para.split('\n').forEach((line, i) => {
+            if (i) { if (/^\s*([-*+]|\d+[.)])\s/.test(line)) p.append('br'); else p.append('span').text(' '); }
+            line.trim().split(/(`[^`]*`|\$\$[^$]+\$\$|\$[^$]+\$)/).forEach((part) => {
+                if (part.length > 1 && part.startsWith('`') && part.endsWith('`')) p.append('code').text(visible(part.slice(1, -1)));
+                else if (part.length > 4 && part.startsWith('$$') && part.endsWith('$$')) texInto(p.append('span').node(), part.slice(2, -2), true);
+                else if (part.length > 1 && part.startsWith('$') && part.endsWith('$')) texInto(p.append('span').node(), part.slice(1, -1));
+                else if (part) p.append('span').text(visible(part));
+            });
+        });
+    }
 }
 
 /**
@@ -1190,17 +1291,14 @@ function mathBlock(el: any, tex: string, en?: string) {
     const rows = tex.split('\n').filter((r) => r.trim());
     rows.forEach((r, i) => {
         const m = box.append('div').attr('class', i ? 'formula cont' : 'formula');
-        try { katex.render(r, m.node(), { throwOnError: false, displayMode: false, output: 'html', strict: 'ignore', trust: false, maxSize: 20, maxExpand: 1000 }); }
-        catch (e) { m.text(visible(String((e as Error).message))); }
+        texInto(m.node(), r);
     });
     if (en) {
         const p = box.append('div').attr('class', 'reading');
         // inline math of the reading: `$...$` spans typeset, words as text
         en.split(/(\$[^$]*\$)/).forEach((part) => {
             if (part.startsWith('$') && part.endsWith('$') && part.length > 1) {
-                const sp = p.append('span');
-                try { katex.render(part.slice(1, -1), sp.node(), { throwOnError: false, displayMode: false, output: 'html', strict: 'ignore', trust: false, maxSize: 20, maxExpand: 1000 }); }
-                catch { sp.text(part); }
+                texInto(p.append('span').node(), part.slice(1, -1));
             } else if (part) p.append('span').text(visible(part));
         });
     }
@@ -1218,31 +1316,37 @@ function cardPlace() {
     const w = node.offsetWidth, h = node.offsetHeight;
     const below = window.innerHeight - card.y - 6, above = card.top - 6;
     const x = Math.min(card.x, window.innerWidth - w - 8);
-    const y = h <= below || below >= above ? card.y + 4 : card.top - h - 4;
+    const y = h <= below || below >= above ? card.y : card.top - h;
     el.style('left', `${Math.max(4, x)}px`).style('top', `${Math.max(4, y)}px`);
 }
 
-function tooltip(d: LabelSpan): string {
+/**
+ * Card details: name (Lean: keyword as written and status on one line), path:line, then view facts. Lean: the
+ * status line names the axioms; the docstring shows at the top of the card, not here.
+ */
+function tooltip(d: LabelSpan, leanHover?: LeanHover): string {
     const n = scene!.graph.nodes[d.key];
     if (!n) return d.key;
     const v = scene!.vg.nodes.get(d.key);
     const lean = d.key.startsWith('lean:');
-    const lines = [lean ? `${n.decl ? `${n.decl} ` : ''}${n.qual || n.module}` : n.qual ? `${n.module}.${n.qual}` : n.module];
-    if (n.path) lines.push(`${n.path}${n.line !== undefined ? `:${n.line + 1}` : ''}`);
+    const lines: string[] = [];
     if (lean) {
         const says: Record<string, string> = { proved: '∎ proved: standard axioms only (propext, Classical.choice, Quot.sound)', sorry: 'sorry in its own proof',
             depends: 'sorry below it (in what it uses)', axiom: `axioms beyond the standard three: ${(n.axioms ?? []).filter((a) => !['propext', 'Classical.choice', 'Quot.sound'].includes(a)).join(', ')}` };
         const status = says[n.proof ?? ''];
-        if (status) lines.push(status);
-        else if (!n.decl) lines.push('status needs the kernel export (setting gaffy.leanKernel, trusted workspace)');
-        if (n.axioms?.length) lines.push(`axioms: ${n.axioms.join(', ')}`);
+        const keyword = leanHover?.keyword ?? n.decl;
+        lines.push(`${keyword ? `${keyword} ` : ''}${n.qual || n.module}${status ? `  ${status}` : ''}`);
+        if (n.path) lines.push(`${n.path}${n.line !== undefined ? `:${n.line + 1}` : ''}`);
+        if (!status && !n.decl) lines.push('status needs the kernel export (setting gaffy.leanKernel, trusted workspace)');
+        if (n.detail && !leanHover?.doc) lines.push(n.detail);
+    } else {
+        lines.push(n.qual ? `${n.module}.${n.qual}` : n.module);
+        if (n.path) lines.push(`${n.path}${n.line !== undefined ? `:${n.line + 1}` : ''}`);
+        if (n.detail) lines.push(n.detail);
     }
-    if (n.detail) lines.push(n.detail);
     if (v?.collapsed) lines.push(`${v.members} definitions, ${v.internal} internal calls`);
     const hid = scene!.hiddenOf.get(d.key);
     if (hid) lines.push(`hidden: ${hid.map((k) => scene!.graph.nodes[k]?.name ?? k).join(', ')}`);
-    const lv = scene!.rev.level.get(d.key);
-    if (lv) lines.push(`${scene!.rev.allowed.get(d.key) === 'up' ? 'caller' : 'called'} level ${lv}`);
     if (doc!.view.lock[vertexUnit(d.key)]) lines.push('locked');
     return lines.map(visible).join('\n');
 }
@@ -1266,6 +1370,8 @@ function topUnits(sc: Scene, keys: Set<NodeKey>): string[] {
 function dragUnit(unitOf: (d: LabelSpan) => string) {
     let box: { x: number; y: number; w: number; h: number } | undefined;
     let units: string[] = [];
+    // hover card hidden while the pointer moves a unit, opened again on the drop
+    let hidCard: NodeKey | undefined;
     return drag<SVGGElement, LabelSpan>()
         // subject: pointer position (the default datum has no x, y)
         .subject((ev) => ({ x: ev.x, y: ev.y }))
@@ -1274,7 +1380,9 @@ function dragUnit(unitOf: (d: LabelSpan) => string) {
             dragging = true;
             const sc = scene!;
             const unit = unitOf(d);
-            units = !unit.startsWith('box:') && selected.has(d.key) && selected.size > 1 ? topUnits(sc, selected) : [unit];
+            // a selected function, or the anchor of Select Callers / Select Called: the selection moves
+            const keys = selAnchor?.key === d.key && selAnchor.of === selected ? new Set([...selected, d.key]) : selected;
+            units = !unit.startsWith('box:') && keys.has(d.key) && keys.size > 1 ? topUnits(sc, keys) : [unit];
             let c0 = Infinity, r0 = Infinity, c1 = -Infinity, r1 = -Infinity;
             for (const u of units) {
                 const f = u.startsWith('box:') ? sc.placement.frames.find((x) => x.unit === u) : undefined;
@@ -1289,6 +1397,7 @@ function dragUnit(unitOf: (d: LabelSpan) => string) {
             box = { x: X(c0), y: Y(r0), w: X(c1 - c0), h: Y(r1 - r0 + 1) };
         })
         .on('drag', (ev) => {
+            if (card || cardNext) { hidCard = card?.key ?? cardNext?.d.key; cardHide(); }
             if (!box) return;
             const o = root.select('.drag');
             o.selectAll('*').remove();
@@ -1301,7 +1410,9 @@ function dragUnit(unitOf: (d: LabelSpan) => string) {
             root.select('.drag').selectAll('*').remove();
             const dc = Math.round((ev.x - ev.subject.x) / cw), dr = Math.round((ev.y - ev.subject.y) / ch);
             box = undefined;
-            if (!dc && !dr) return;
+            const again = hidCard;
+            hidCard = undefined;
+            if (!dc && !dr) { if (again) cardAgain(again); return; }
             const sc = scene!;
             // anchor: an unmoved function; cancels origin shifts from units moved above or left of all
             const moved = new Set(units.flatMap((u) => unitMembers(sc, u)));
@@ -1312,6 +1423,7 @@ function dragUnit(unitOf: (d: LabelSpan) => string) {
             why('dragUnit', { units: us, drag: [dc, dr], drop: [a, b] });
             commit((x) => { for (const u of us) moveUnit(x, u, a, b); });
             if (!still) svg.call(zoomer.translateBy, a * cw, b * ch);   // everything moved: the same as a pan
+            if (again) cardAgain(again);
         });
 }
 
@@ -1520,8 +1632,8 @@ function runCmd(cmd: string, key?: NodeKey, unit?: string, to?: NodeKey) {
             if (need(unit ?? k, NO_FN) && need(doc.view.lock[unit ?? k!], `unlock: ${(unit ?? k)!.split('#').pop()} is not locked`)) unlockUnit(unit ?? k!);
             return;
         // callers or  only, without the function itself
-        case 'upstream': if (need(k, NO_FN)) { selected = reach(k!, 'up'); selected.delete(k!); } break;
-        case 'downstream': if (need(k, NO_FN)) { selected = reach(k!, 'down'); selected.delete(k!); } break;
+        case 'upstream': if (need(k, NO_FN)) { selected = reach(k!, 'up'); selected.delete(k!); selAnchor = { key: k!, of: selected }; } break;
+        case 'downstream': if (need(k, NO_FN)) { selected = reach(k!, 'down'); selected.delete(k!); selAnchor = { key: k!, of: selected }; } break;
         case 'through': if (need(k, NO_FN)) selected = new Set([...reach(k!, 'up'), ...reach(k!, 'down')]); break;
         case 'between': {
             // functions on any call path between two selected functions, either direction
@@ -1905,9 +2017,13 @@ function toolbar() {
             { label: 'Source references', title: LEAN_USES.source, on: v.lean !== 'checked', act: () => commit((x) => { delete x.view.lean; }) },
             { label: 'Kernel terms', title: LEAN_USES.kernel, on: v.lean === 'checked', act: () => commit((x) => { x.view.lean = 'checked'; }) },
         ] } as Section, { caption: 'Lean hover', radio: true, items: [
-            { label: 'Lean (as written)', title: 'the statement as written in the source', on: !v.leanMath, act: () => commit((x) => { delete x.view.leanMath; }) },
             { label: 'Mathematics (LaTeX)', title: 'the statement the kernel checked, printed as mathematics (fractions, sums, integrals; implicit arguments left out), with an English reading; kernel export',
-                on: !!v.leanMath, act: () => commit((x) => { x.view.leanMath = 'kernel'; }) },
+                on: v.leanMath !== 'lean', act: () => commit((x) => { delete x.view.leanMath; }) },
+            { label: 'Lean (as written)', title: 'the statement as written in the source', on: v.leanMath === 'lean', act: () => commit((x) => { x.view.leanMath = 'lean'; }) },
+        ] } as Section, { caption: 'Lean types', radio: true, items: [
+            { label: 'Symbols after names (ℂ, ℕ, Re)', title: 'types (structures, inductive types, type-valued definitions) and data fields of structures (Re, Im, .d) leave the graph; each declaration lists those it uses after its name; click a symbol: its declaration',
+                on: v.leanTypes !== 'nodes', act: () => commit((x) => { delete x.view.leanTypes; }) },
+            { label: 'Nodes', title: 'types and fields drawn as vertices, with the lines of the declarations that use them', on: v.leanTypes === 'nodes', act: () => commit((x) => { x.view.leanTypes = 'nodes'; }) },
         ] } as Section] : []),
         ...(v.arrange !== 'grow' ? [{ caption: 'Call depth by', radio: true, items: (['shortest', 'longest'] as const).map((r) => ({
             label: r === 'shortest' ? 'Shortest call path' : 'Longest call path',

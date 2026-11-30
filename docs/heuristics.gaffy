@@ -143,7 +143,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 446,
+    "line": 450,
     "detail": "code"
    },
    "ts:src/webview/main.ts#afterRender": {
@@ -154,7 +154,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 703,
+    "line": 719,
     "detail": "code"
    },
    "ts:src/webview/main.ts#setSide": {
@@ -165,7 +165,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 835,
+    "line": 851,
     "detail": "code"
    },
    "ts:src/webview/main.ts#anchorAt": {
@@ -176,7 +176,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 820,
+    "line": 836,
     "detail": "code"
    },
    "ts:src/webview/main.ts#dragUnit": {
@@ -187,7 +187,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 1247,
+    "line": 1369,
     "detail": "code"
    },
    "ts:src/webview/main.ts#topUnits": {
@@ -198,7 +198,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 1238,
+    "line": 1360,
     "detail": "code"
    },
    "ts:src/webview/main.ts#settleDrop": {
@@ -209,7 +209,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 1348,
+    "line": 1478,
     "detail": "code"
    },
    "ts:src/webview/main.ts#runCmd": {
@@ -220,7 +220,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 1417,
+    "line": 1547,
     "detail": "code"
    },
    "ts:src/core/scene.ts#buildScene": {
@@ -231,7 +231,7 @@
     "module": "src/core/scene",
     "parent": "ts:src/core/scene.ts",
     "path": "src/core/scene.ts",
-    "line": 121,
+    "line": 158,
     "detail": "code"
    },
    "ts:src/core/scene.ts#sortKeyOf": {
@@ -242,7 +242,7 @@
     "module": "src/core/scene",
     "parent": "ts:src/core/scene.ts",
     "path": "src/core/scene.ts",
-    "line": 88,
+    "line": 89,
     "detail": "code"
    },
    "ts:src/core/scene.ts#revealView": {
@@ -253,7 +253,7 @@
     "module": "src/core/scene",
     "parent": "ts:src/core/scene.ts",
     "path": "src/core/scene.ts",
-    "line": 394,
+    "line": 435,
     "detail": "code"
    },
    "ts:src/core/reveal.ts#reveal": {
@@ -397,7 +397,7 @@
     "parent": "ts:src/core/scene.ts",
     "path": "docs/heuristics.md",
     "line": 92,
-    "detail": "Sort key: code src/core/scene.ts:90"
+    "detail": "Sort key: code src/core/scene.ts:91"
    },
    "ts:src/core/scene.ts#h05_marker_row_first": {
     "key": "ts:src/core/scene.ts#h05_marker_row_first",
@@ -408,7 +408,7 @@
     "parent": "ts:src/core/scene.ts",
     "path": "docs/heuristics.md",
     "line": 98,
-    "detail": "Marker row first: code src/core/scene.ts:217"
+    "detail": "Marker row first: code src/core/scene.ts:257"
    },
    "ts:src/core/layout.ts#h06_root_order": {
     "key": "ts:src/core/layout.ts#h06_root_order",
@@ -760,7 +760,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 372,
-    "detail": "Hops: code src/webview/main.ts:523"
+    "detail": "Hops: code src/webview/main.ts:527"
    },
    "ts:src/webview/main.ts#h30_action_anchor": {
     "key": "ts:src/webview/main.ts#h30_action_anchor",
@@ -771,7 +771,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 381,
-    "detail": "Keep the acted-on function still: code src/webview/main.ts:473"
+    "detail": "Keep the acted-on function still: code src/webview/main.ts:477"
    },
    "ts:src/webview/main.ts#h31_still_anchor": {
     "key": "ts:src/webview/main.ts#h31_still_anchor",
@@ -782,7 +782,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 389,
-    "detail": "Keep an unmoved function still: code src/webview/main.ts:1290"
+    "detail": "Keep an unmoved function still: code src/webview/main.ts:1419"
    },
    "ts:src/webview/main.ts#h32_multi_unit_drag": {
     "key": "ts:src/webview/main.ts#h32_multi_unit_drag",
@@ -793,7 +793,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 397,
-    "detail": "Multi-unit drag: code src/webview/main.ts:1241"
+    "detail": "Multi-unit drag: code src/webview/main.ts:1363"
    },
    "ts:src/webview/main.ts#h33_drop_repulsion": {
     "key": "ts:src/webview/main.ts#h33_drop_repulsion",
@@ -804,7 +804,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 403,
-    "detail": "Drop search: code src/webview/main.ts:1363"
+    "detail": "Drop search: code src/webview/main.ts:1493"
    },
    "ts:src/webview/main.ts#h34_offset_handover": {
     "key": "ts:src/webview/main.ts#h34_offset_handover",
@@ -815,7 +815,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 413,
-    "detail": "Move passes to the new parent: code src/webview/main.ts:715"
+    "detail": "Move passes to the new parent: code src/webview/main.ts:731"
    },
    "ts:src/webview/main.ts#h35_save_what_is_drawn": {
     "key": "ts:src/webview/main.ts#h35_save_what_is_drawn",
@@ -826,59 +826,59 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 421,
-    "detail": "Save settled moves: code src/webview/main.ts:722"
+    "detail": "Save settled moves: code src/webview/main.ts:738"
    }
   },
   "edges": [
    {
     "from": "ts:src/webview/main.ts#render",
     "to": "ts:src/core/scene.ts#buildScene",
-    "line": 458
+    "line": 462
    },
    {
     "from": "ts:src/webview/main.ts#render",
     "to": "ts:src/webview/main.ts#afterRender",
-    "line": 689
+    "line": 705
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/scene.ts#sortKeyOf",
-    "line": 216
+    "line": 256
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/scene.ts#revealView",
-    "line": 131
+    "line": 169
    },
    {
     "from": "ts:src/core/scene.ts#revealView",
     "to": "ts:src/core/reveal.ts#reveal",
-    "line": 406
+    "line": 452
    },
    {
     "from": "ts:src/core/scene.ts#revealView",
     "to": "ts:src/core/reveal.ts#revealDepth",
-    "line": 402
+    "line": 443
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/boxes.ts#boxTree",
-    "line": 176
+    "line": 214
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/place.ts#place",
-    "line": 206
+    "line": 246
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/settle.ts#settleMoved",
-    "line": 279
+    "line": 319
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/grid.ts#buildGrid",
-    "line": 293
+    "line": 333
    },
    {
     "from": "ts:src/core/place.ts#place",
@@ -903,27 +903,27 @@
    {
     "from": "ts:src/webview/main.ts#setSide",
     "to": "ts:src/webview/main.ts#anchorAt",
-    "line": 838
+    "line": 854
    },
    {
     "from": "ts:src/webview/main.ts#dragUnit",
     "to": "ts:src/webview/main.ts#topUnits",
-    "line": 1258
+    "line": 1384
    },
    {
     "from": "ts:src/webview/main.ts#dragUnit",
     "to": "ts:src/webview/main.ts#settleDrop",
-    "line": 1291
+    "line": 1420
    },
    {
     "from": "ts:src/webview/main.ts#dragUnit",
     "to": "ts:src/webview/main.ts#anchorAt",
-    "line": 1290
+    "line": 1419
    },
    {
     "from": "ts:src/webview/main.ts#runCmd",
     "to": "ts:src/webview/main.ts#anchorAt",
-    "line": 1558
+    "line": 1688
    },
    {
     "from": "ts:src/core/reveal.ts#reveal",
@@ -943,12 +943,12 @@
    {
     "from": "ts:src/core/scene.ts#sortKeyOf",
     "to": "ts:src/core/scene.ts#h04_sort_key",
-    "line": 89
+    "line": 90
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
     "to": "ts:src/core/scene.ts#h05_marker_row_first",
-    "line": 216
+    "line": 256
    },
    {
     "from": "ts:src/core/layout.ts#layout",
@@ -1113,52 +1113,52 @@
    {
     "from": "ts:src/webview/main.ts#render",
     "to": "ts:src/webview/main.ts#h37_hops",
-    "line": 522
+    "line": 526
    },
    {
     "from": "ts:src/webview/main.ts#render",
     "to": "ts:src/webview/main.ts#h30_action_anchor",
-    "line": 472
+    "line": 476
    },
    {
     "from": "ts:src/webview/main.ts#anchorAt",
     "to": "ts:src/webview/main.ts#h30_action_anchor",
-    "line": 821
+    "line": 837
    },
    {
     "from": "ts:src/webview/main.ts#dragUnit",
     "to": "ts:src/webview/main.ts#h31_still_anchor",
-    "line": 1289
+    "line": 1418
    },
    {
     "from": "ts:src/webview/main.ts#runCmd",
     "to": "ts:src/webview/main.ts#h31_still_anchor",
-    "line": 1557
+    "line": 1687
    },
    {
     "from": "ts:src/webview/main.ts#topUnits",
     "to": "ts:src/webview/main.ts#h32_multi_unit_drag",
-    "line": 1240
+    "line": 1362
    },
    {
     "from": "ts:src/webview/main.ts#settleDrop",
     "to": "ts:src/webview/main.ts#h33_drop_repulsion",
-    "line": 1362
+    "line": 1492
    },
    {
     "from": "ts:src/webview/main.ts#afterRender",
     "to": "ts:src/webview/main.ts#h34_offset_handover",
-    "line": 714
+    "line": 730
    },
    {
     "from": "ts:src/webview/main.ts#setSide",
     "to": "ts:src/webview/main.ts#h34_offset_handover",
-    "line": 840
+    "line": 856
    },
    {
     "from": "ts:src/webview/main.ts#afterRender",
     "to": "ts:src/webview/main.ts#h35_save_what_is_drawn",
-    "line": 721
+    "line": 737
    }
   ]
  },

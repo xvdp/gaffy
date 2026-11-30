@@ -174,9 +174,12 @@ export const partAt = (start: { line: number; col: number } | undefined, line: n
 // ---- kernel export --------------------------------------------------------------------------------------------
 
 export const KINDS = ['theorem', 'def', 'axiom', 'opaque', 'inductive', 'constructor', 'recursor', 'quot'] as const;
-export const FLAG = { instance: 1, class: 2, classProjection: 4, projection: 8, generated: 16, core: 32 } as const;
+/** Constant flags of the export (GaffyDeps.lean): `type`: declares a type (structure, inductive, type-valued definition). */
+export const FLAG = { instance: 1, class: 2, classProjection: 4, projection: 8, generated: 16, core: 32, type: 64 } as const;
 /** Hidden by default: instances, class projections (`HMul.hMul`, parent classes), generated constants, Lean core. */
 export const HIDDEN = FLAG.instance | FLAG.classProjection | FLAG.generated | FLAG.core;
+/** Data field of a structure: a structure projection that is a definition (fields holding propositions are theorems). */
+export const isDataField = (c: Pick<KernelConst, 'kind' | 'flags'>) => c.kind === 1 && (c.flags & FLAG.projection) !== 0;
 export const STANDARD_AXIOMS: ReadonlySet<string> = new Set(['propext', 'Classical.choice', 'Quot.sound']);
 
 export interface KernelConst { name: string; kind: number; module?: string; flags: number; line: number; axioms: number }
@@ -195,6 +198,8 @@ export interface KernelData {
     tex: Map<string, string>;
     /** Statement read as English (GaffyTex.lean), by user name. */
     en: Map<string, string>;
+    /** Theorems stated by name (GaffyTex.byName): the propositions they point to, by user name. */
+    named: Map<string, string[]>;
 }
 
 /** Parses a kernel export (format 1). Throws on another format or a malformed file. */
@@ -230,13 +235,16 @@ export function parseKernel(text: string): KernelData {
     }
     const tex = new Map<string, string>();
     const en = new Map<string, string>();
+    const named = new Map<string, string[]>();
     for (const r of Array.isArray(j.tex) ? j.tex : []) {
         const name = Array.isArray(r) ? nameOf(r[0]) : undefined;
         if (!name) continue;
         if (typeof r[1] === 'string') tex.set(userName(name), r[1].slice(0, 20000));
         if (typeof r[2] === 'string') en.set(userName(name), r[2].slice(0, 20000));
+        const refs = Array.isArray(r[3]) ? r[3].filter((x: unknown): x is string => typeof x === 'string').slice(0, 20).map(userName) : [];
+        if (refs.length) named.set(userName(name), refs);
     }
-    return { lean: typeof j.lean === 'string' ? j.lean : '', names, consts, decls, byName, axioms, docs, tex, en };
+    return { lean: typeof j.lean === 'string' ? j.lean : '', names, consts, decls, byName, axioms, docs, tex, en, named };
 }
 
 /** Axiom names of a bit set. */

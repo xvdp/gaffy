@@ -84,17 +84,22 @@ export class Session {
     }
 
     /**
-     * Adds a seed (editor: Add to Call Graph; graph: Make Seed in a frozen view): joined (`view.joins`: closed,
-     * drawn with its call paths to the other seeds); a frozen view unfreezes in the same edit, so the language
-     * server is asked for the seed's calls and the paths (revalidate, Session.pathData).
+     * Adds seeds (editor and explorer: Add to gaffy Tree, `open` true; graph: Make Seed in a frozen view): joined
+     * (`view.joins`: drawn with their call paths to the other seeds), closed, or with `open` one level up and one
+     * down; a frozen view unfreezes in the same edit, so the language server is asked for the seeds' calls and the
+     * paths (revalidate, Session.pathData).
      */
-    async addSeed(key: NodeKey, nodes: Record<NodeKey, GNode> = {}): Promise<void> {
+    async addSeed(key: NodeKey | NodeKey[], nodes: Record<NodeKey, GNode> = {}, open = false): Promise<void> {
+        const keys = Array.isArray(key) ? key : [key];
         const thaw = this.held;
         const style = thaw ? await this.host.styles.get(this.folder) : undefined;
         const cfg = vscode.workspace.getConfiguration('gaffy', this.document.uri);
         await this.update((d) => {
             Object.assign(d.graph.nodes, nodes);
-            if (!d.view.seeds.includes(key)) { d.view.seeds.push(key); d.view.joins = [...(d.view.joins ?? []), key]; }
+            for (const k of keys) {
+                if (!d.view.seeds.includes(k)) { d.view.seeds.push(k); d.view.joins = [...(d.view.joins ?? []), k]; }
+                if (open) d.view.open = { ...(d.view.open ?? {}), [k]: 'both' };
+            }
             if (thaw) { d.view.live = this.opening.id; localOptions(d, style!, cfg); }
         });
         await this.revalidate();

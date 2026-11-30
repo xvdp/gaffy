@@ -190,48 +190,70 @@ export function registerCommands(ctx: vscode.ExtensionContext, editor: GaffyEdit
         } catch { /* the view is optional */ }
     };
 
+    /**
+     * New view seeded at the cursor. `both` (Show gaffy Tree): one level up and one down; `in`, `out` (scripting:
+     * callers only, called only): that side to `gaffy.depth`.
+     */
     const graphAtCursor = async (direction: Direction) => {
         const s = await seedAtCursor();
         await showCallHierarchy(direction);
         const doc = emptyDoc(s.node.name, { seeds: [s.key], direction, depth: cfg().get<number>('depth') ?? 4 });
         doc.graph.nodes = s.acc;
-        await createView(s.uri, s.node.name, doc, {}, true);
+        await createView(s.uri, s.node.name, doc, direction === 'both' ? { depthUp: 1, depthDown: 1 } : {}, true);
     };
 
+    reg('gaffy.showTree', () => graphAtCursor('both'));
     reg('gaffy.graphCallers', () => graphAtCursor('in'));
     reg('gaffy.graphCalled', () => graphAtCursor('out'));
 
+    // joined seed, one level up and one down, unfrozen view (Session.addSeed)
     reg('gaffy.addToView', async () => {
         const sess = active();
         const s = await seedAtCursor();
-        await showCallHierarchy(sess.doc().view.direction === 'out' ? 'out' : 'in');
-        // joined seed, unfrozen view (Session.addSeed)
-        await sess.addSeed(s.key, s.acc);
+        await showCallHierarchy('both');
+        await sess.addSeed(s.key, s.acc, true);
     });
 
-    reg('gaffy.graphFile', async (uri?: vscode.Uri) => {
-        uri ??= vscode.window.activeTextEditor?.document.uri;
-        if (!uri) throw new Error('no file');
-        const syms = await provider.symbolsOf(uri);
+    /** Functions and methods of files (explorer selection), at most 60 per file, as seeds. */
+    const fileSeeds = async (uri?: vscode.Uri, uris?: vscode.Uri[]) => {
+        const files = uris?.length ? uris : uri ? [uri] : vscode.window.activeTextEditor ? [vscode.window.activeTextEditor.document.uri] : [];
+        if (!files.length) throw new Error('no file');
         const fnKinds = new Set([vscode.SymbolKind.Function, vscode.SymbolKind.Method, vscode.SymbolKind.Constructor]);
-        const targets: vscode.DocumentSymbol[] = [];
-        const walk = (ss: vscode.DocumentSymbol[]) => ss.forEach((x) => {
-            if (fnKinds.has(x.kind)) targets.push(x);
-            else if (x.kind === vscode.SymbolKind.Class) walk(x.children);
-        });
-        walk(syms);
         const acc: Record<NodeKey, GNode> = {};
         const seeds: NodeKey[] = [];
-        for (const t of targets.slice(0, 60)) {
-            const it = (await provider.prepare(uri, t.selectionRange.start))[0];
-            const key = it && (await provider.describe(it, acc));
-            if (key) seeds.push(key);
+        let symbols = 0;
+        for (const f of files) {
+            const syms = await provider.symbolsOf(f);
+            symbols += syms.length;
+            const targets: vscode.DocumentSymbol[] = [];
+            const walk = (ss: vscode.DocumentSymbol[]) => ss.forEach((x) => {
+                if (fnKinds.has(x.kind)) targets.push(x);
+                else if (x.kind === vscode.SymbolKind.Class) walk(x.children);
+            });
+            walk(syms);
+            for (const t of targets.slice(0, 60)) {
+                const it = (await provider.prepare(f, t.selectionRange.start))[0];
+                const key = it && (await provider.describe(it, acc));
+                if (key && !seeds.includes(key)) seeds.push(key);
+            }
         }
-        if (!seeds.length) await noProvider(uri, syms.length ? 'no function in this file has call hierarchy' : 'no functions found in this file');
-        // file functions and their callers: one level, all shown (full layout)
-        const doc = emptyDoc('', { seeds, direction: 'in', depth: 1 });
+        if (!seeds.length) await noProvider(files[0], symbols ? 'no function in this file has call hierarchy' : 'no functions found in this file');
+        return { files, acc, seeds };
+    };
+
+    // Show gaffy Tree (explorer): file functions, one level up and one down, all shown (full layout)
+    reg('gaffy.graphFile', async (uri?: vscode.Uri, uris?: vscode.Uri[]) => {
+        const { files, acc, seeds } = await fileSeeds(uri, uris);
+        const doc = emptyDoc('', { seeds, direction: 'both', depth: 1 });
         doc.graph.nodes = acc;
-        await createView(uri, path.basename(uri.path).replace(/\.[^.]+$/, ''), doc, { arrange: 'auto', depthUp: 1, depthDown: 0 });
+        await createView(files[0], path.basename(files[0].path).replace(/\.[^.]+$/, ''), doc, { arrange: 'auto', depthUp: 1, depthDown: 1 });
+    });
+
+    // Add to gaffy Tree (explorer): file functions joined to the active view, one level up and one down
+    reg('gaffy.addFile', async (uri?: vscode.Uri, uris?: vscode.Uri[]) => {
+        const sess = active();
+        const { acc, seeds } = await fileSeeds(uri, uris);
+        await sess.addSeed(seeds, acc, true);
     });
 
     // ---- view commands ------------------------------------------------------------------------------
@@ -508,8 +530,14 @@ export function registerCommands(ctx: vscode.ExtensionContext, editor: GaffyEdit
                 // Lean: the statement as written, from the source (no language server: opening the file elaborates it)
                 if (key?.startsWith('lean:')) {
                     const v = s.doc().view;
-                    const h = await provider.lean.hover(key, nodeOf(s.doc(), key), v.lean === 'checked' ? 'checked' : 'written', s.outside().external, s.outside().standard).catch(() => ({ code: undefined, tex: undefined, en: undefined, doc: undefined, hidden: undefined }));
-                    void s.panel.webview.postMessage({ type: 'hoverText', key, code: h.code ?? '', lang: 'lean', tex: h.tex, en: h.en, doc: h.doc, hidden: h.hidden });
+                    const ask = () => provider.lean.hover(key, nodeOf(s.doc(), key), v.lean === 'checked' ? 'checked' : 'written')
+                        .catch(() => ({} as Awaited<ReturnType<typeof provider.lean.hover>>));
+                    const post = (h: Awaited<ReturnType<typeof ask>>) => void s.panel.webview.postMessage({ type: 'hoverText', key, code: h.code ?? '', lang: 'lean',
+                        keyword: h.keyword, tex: h.tex, en: h.en, doc: h.doc, named: h.named, deps: h.deps, pending: !!h.pending });
+                    const h = await ask();
+                    post(h);
+                    // statement computed on demand (constant outside the export): the card again when the run ends
+                    if (h.pending) void h.pending.then(async () => post({ ...(await ask()), pending: undefined }));
                     break;
                 }
                 // the language server's hover at a definition (signature, inferred return type): first code block

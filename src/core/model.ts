@@ -36,6 +36,10 @@ export interface GNode {
     proof?: 'proved' | 'sorry' | 'depends' | 'axiom';
     /** Lean: every axiom below it, statement and proof (`#print axioms`); kernel export only. */
     axioms?: string[];
+    /** Lean: declares a type (structure, inductive type, type-valued definition); kernel export only. */
+    leanType?: boolean;
+    /** Lean: data field of a structure (`Complex.re`, not a field holding a proposition); kernel export only. */
+    leanField?: boolean;
 }
 
 export interface GEdge {

@@ -2,7 +2,7 @@
   "name": "gaffy",
   "displayName": "gaffy",
   "description": "Persistent, manipulable call graphs on a character grid, rendered with D3",
-  "version": "1.0.2",
+  "version": "1.0.4",
   "publisher": "xvdp",
   "license": "Apache-2.0",
   "repository": {
@@ -134,21 +134,28 @@
     },
     "commands": [
       {
+        "command": "gaffy.showTree",
+        "title": "Show gaffy Tree"
+      },
+      {
         "command": "gaffy.graphCallers",
-        "title": "gaffy> Call Hierarchy (up)"
+        "title": "Show gaffy Tree: callers only"
       },
       {
         "command": "gaffy.graphCalled",
-        "title": "gaffy> Call Hierarchy (dn)"
+        "title": "Show gaffy Tree: called only"
       },
       {
         "command": "gaffy.addToView",
-        "title": "gaffy> Add to Call Graph"
+        "title": "Add to gaffy Tree"
       },
       {
         "command": "gaffy.graphFile",
-        "title": "Call Hierarchies (all, up)",
-        "category": "gaffy"
+        "title": "Show gaffy Tree"
+      },
+      {
+        "command": "gaffy.addFile",
+        "title": "Add to gaffy Tree"
       },
       {
         "command": "gaffy.refresh",
@@ -236,11 +243,11 @@
       },
       {
         "command": "gaffy.sel.upstream",
-        "title": "Select Upstream Callers"
+        "title": "Select Callers"
       },
       {
         "command": "gaffy.sel.downstream",
-        "title": "Select Called Downstream"
+        "title": "Select Called"
       },
       {
         "command": "gaffy.sel.through",
@@ -248,7 +255,7 @@
       },
       {
         "command": "gaffy.sel.between",
-        "title": "Select All Between Selected Nodes (plural)"
+        "title": "Select All Between Nodes"
       },
       {
         "command": "gaffy.sel.hide",
@@ -435,46 +442,26 @@
     "menus": {
       "editor/context": [
         {
-          "command": "gaffy.graphCallers",
+          "command": "gaffy.showTree",
           "when": "editorHasCallHierarchyProvider || resourceExtname =~ /^\\.(glsl|vert|frag|geom|comp|tesc|tese|rgen|rint|rahit|rchit|rmiss|rcall|mesh|task|hlsl|hlsli|fx|fxh|slang|slangh|wgsl|metal|lean)$/",
-          "group": "0_navigation@5"
-        },
-        {
-          "command": "gaffy.graphCalled",
-          "when": "editorHasCallHierarchyProvider || resourceExtname =~ /^\\.(glsl|vert|frag|geom|comp|tesc|tese|rgen|rint|rahit|rchit|rmiss|rcall|mesh|task|hlsl|hlsli|fx|fxh|slang|slangh|wgsl|metal|lean)$/",
-          "group": "0_navigation@6"
+          "group": "0_navigation_gaffy@1"
         },
         {
           "command": "gaffy.addToView",
           "when": "editorHasCallHierarchyProvider || resourceExtname =~ /^\\.(glsl|vert|frag|geom|comp|tesc|tese|rgen|rint|rahit|rchit|rmiss|rcall|mesh|task|hlsl|hlsli|fx|fxh|slang|slangh|wgsl|metal|lean)$/",
-          "group": "0_navigation@7"
-        }
-      ],
-      "gaffy.editor": [
-        {
-          "command": "gaffy.graphCallers",
-          "group": "1@1"
-        },
-        {
-          "command": "gaffy.graphCalled",
-          "group": "1@2"
-        },
-        {
-          "command": "gaffy.addToView",
-          "group": "2@1"
+          "group": "0_navigation_gaffy@2"
         }
       ],
       "explorer/context": [
         {
-          "submenu": "gaffy.explorer",
+          "command": "gaffy.graphFile",
           "when": "!explorerResourceIsFolder",
           "group": "z_gaffy@1"
-        }
-      ],
-      "gaffy.explorer": [
+        },
         {
-          "command": "gaffy.graphFile",
-          "group": "1@1"
+          "command": "gaffy.addFile",
+          "when": "!explorerResourceIsFolder",
+          "group": "z_gaffy@2"
         }
       ],
       "webview/context": [
@@ -612,26 +599,6 @@
           "command": "gaffy.node.copyQualname",
           "when": "webviewId == 'gaffy.view' && webviewSection =~ /^(node|collapsed|box)$/",
           "group": "1_nav@7"
-        },
-        {
-          "command": "gaffy.node.openCallers",
-          "when": "webviewId == 'gaffy.view' && webviewSection =~ /^(node|collapsed)$/ && oneLayer",
-          "group": "2_graph@1"
-        },
-        {
-          "command": "gaffy.node.openCalls",
-          "when": "webviewId == 'gaffy.view' && webviewSection =~ /^(node|collapsed)$/ && oneLayer",
-          "group": "2_graph@2"
-        },
-        {
-          "command": "gaffy.node.closeCallers",
-          "when": "webviewId == 'gaffy.view' && webviewSection =~ /^(node|collapsed)$/ && oneLayer",
-          "group": "2_graph@3"
-        },
-        {
-          "command": "gaffy.node.closeCalls",
-          "when": "webviewId == 'gaffy.view' && webviewSection =~ /^(node|collapsed)$/ && oneLayer",
-          "group": "2_graph@4"
         },
         {
           "command": "gaffy.node.makeSeed",
@@ -955,19 +922,13 @@
         {
           "command": "gaffy.toggleBoxes.checked",
           "when": "false"
+        },
+        {
+          "command": "gaffy.addFile",
+          "when": "false"
         }
       ]
-    },
-    "submenus": [
-      {
-        "id": "gaffy.editor",
-        "label": "gaffy"
-      },
-      {
-        "id": "gaffy.explorer",
-        "label": "gaffy"
-      }
-    ]
+    }
   },
   "scripts": {
     "build": "node esbuild.mjs",

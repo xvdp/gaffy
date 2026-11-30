@@ -47,7 +47,7 @@ export const CALLS: [string, string, string][] = [
     ['placeBox', 'placeBox', 'r = placeBox(it.box, col, rr, [])'],
     ['placeBlock', 'layout', 'const L = layout({ ...inp.base'],
     ['setSide', 'anchorAt', 'anchorAt(k);'],
-    ['dragUnit', 'topUnits', 'topUnits(sc, selected)'],
+    ['dragUnit', 'topUnits', 'topUnits(sc, keys)'],
     ['dragUnit', 'settleDrop', 'const [a, b] = settleDrop(units, dc, dr)'],
     ['dragUnit', 'anchorAt', "if (still && R().on('h31_still_anchor')) anchorAt(still); else anchor"],
     ['runCmd', 'anchorAt', "if (still && R().on('h31_still_anchor')) anchorAt(still);"],
