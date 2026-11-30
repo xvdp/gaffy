@@ -1,9 +1,9 @@
 /** @xvdp
  * Lean 4 graphs from a Lake package's build output: seeds, uses and users of declarations in `.lean` files, with no
- * language server. Written uses from `.ilean` files; checked uses, proof status, kinds and docstrings from gaffy's
- * kernel export (lean/v<major.minor>/GaffyDeps.lean, core/lean.ts), run as `lake env lean --run` in trusted
- * workspaces (setting gaffy.leanKernel), cached in `.baggy/gaffy/cache/lean/` until the package's `.olean` files or
- * the script change. Without the export (running, untrusted, off): written uses, no status.
+ * language server. Written uses from `.ilean` files; checked uses, proof status, kinds, statements and docstrings from
+ * gaffy's Lean worker (host/leanworker.ts, lean/v<major.minor>/GaffyWorker.lean) in trusted workspaces (setting
+ * gaffy.leanKernel): declarations of open graphs first, then what they use, then the package; records kept in
+ * `.baggy/gaffy/cache/lean/<package>/`. Without records yet: written uses, no status.
  *
  * Package: nearest folder above a file holding `lean-toolchain` and `lakefile.toml` or `lakefile.lean`, inside a
  * workspace folder. Own modules: `.lake/build/lib/lean/**.ilean` of the package. Module sources: the owning package's
@@ -17,7 +17,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
-    checkedUses, declAt, FLAG, HIDDEN, isDataField, spanAt, spansOf, IleanDecl, IleanModule, kindLabel, KernelData, moduleOfPath, parseIlean, parseKernel,
+    checkedUses, declAt, FLAG, HIDDEN, isDataField, spanAt, spansOf, IleanDecl, IleanModule, kindLabel, KernelData, moduleOfPath, parseIlean,
     Part, partAt, scriptFor, statusOf, axiomNames, toolchainDir, userName, validModule, valueStart,
 } from '../core/lean';
 import { externalPath } from '../core/langs';
@@ -25,6 +25,7 @@ import { parseSteps, StepsData } from '../core/leansteps';
 import { docCitations, KnownRow, referencesByModule, Search } from '../core/leanknown';
 import { bodyHash, GEdge, GNode, NodeKey, plain } from '../core/model';
 import { viewScope } from './context';
+import { LeanWork } from './leanworker';
 import { noLinks } from './safefs';
 import { SeedSpec } from './seedspec';
 import { gaffyDir } from './style';
@@ -43,26 +44,12 @@ interface Pkg {
     roots: Map<string, string>;
     ilean: Map<string, Promise<IleanModule | undefined>>;
     users?: Promise<Map<string, { from: string; module: string; line: number; col: number }[]>>;
+    /** Kernel data (host/leanworker.ts): records on disk, filled in the background; partial until `kernelComplete`. */
     kernel?: KernelData;
+    /** Every own module has its records: callers (incoming uses) from the kernel data. */
+    kernelComplete?: boolean;
     kernelUsers?: Map<string, { from: string; part: Part }[]>;
-    kernelRun?: Promise<void>;
-    /** Cache checked against the build output since the last change (`invalidate`). */
-    kernelCheck?: Promise<void>;
-    /** Export run started since the last change: a failed run waits for the next build. */
-    kernelTried?: boolean;
-    /**
-     * Statements computed on demand (GaffyTexNames.lean) for constants the export leaves out (used only in proofs):
-     * name => LaTeX, English, docstring; kept in `<cache>.tex.json` while toolchain, lake-manifest.json and script match.
-     */
-    texExtra?: Promise<Map<string, TexEntry>>;
-    /** Names waiting for the next on-demand run (name => module, run end), names asked since load. */
-    texWaiting?: Map<string, { module: string; done: Promise<void>; resolve: () => void }>;
-    texAsked?: Set<string>;
-    texTimer?: ReturnType<typeof setTimeout>;
-    texRunning?: Promise<void>;
 }
-
-interface TexEntry { tex: string; en: string; doc: string; named: string[] }
 
 interface Located { pkg: Pkg; module: string; name: string }
 
@@ -84,10 +71,20 @@ export class LeanProvider {
     private srcDirs = new Map<string, Promise<string[]>>();
     private warned = new Set<string>();
     private changed = new vscode.EventEmitter<string>();
-    /** Fires with a package folder when its kernel export becomes available. */
+    /** Fires with a package folder when kernel records of its graphs, or its callers, arrive. */
     readonly onDidChange = this.changed.event;
+    private work: LeanWork;
 
-    constructor(private extensionPath: string | undefined, private includeExternal: () => boolean) {}
+    /** `sharedRoot`: folder of the shared store of other packages' statements (extension global storage). */
+    constructor(private extensionPath: string | undefined, private includeExternal: () => boolean, sharedRoot?: string) {
+        this.work = new LeanWork({ lake: () => this.lake(), script: (tc) => this.workerScript(tc), warn: (id, t) => this.warnOnce(id, t), sharedRoot });
+        this.work.onDidChange((root) => {
+            for (const p of this.pkgs.values()) void p.then((pkg) => { if (pkg?.root === root) pkg.kernelUsers = undefined; });
+            this.changed.fire(root);
+        });
+    }
+
+    dispose(): void { this.work.dispose(); }
 
     static isLean(uri: vscode.Uri): boolean { return uri.path.toLowerCase().endsWith('.lean'); }
     static isKey(key: NodeKey): boolean { return key.startsWith('lean:'); }
@@ -281,8 +278,9 @@ export class LeanProvider {
         const fileKey = `lean:${rel}`;
         const key = `${fileKey}#${name}`;
         this.located.set(key, { pkg, module, name });
-        // recorded: kept, unless the kernel export arrived after the record was made (status, kind, type flag)
-        if (acc[key] && acc[key].kind !== 'class' && (acc[key].decl !== undefined || !pkg.kernel)
+        // recorded: kept, unless kernel records arrived after the record was made (kind, type flag, status)
+        const statusNew = !!kc && kc.axioms > 0 && acc[key]?.axioms === undefined;
+        if (acc[key] && acc[key].kind !== 'class' && (acc[key].decl !== undefined || !kc) && !statusNew
             && (isType === undefined || (!!acc[key].leanType === isType && !!acc[key].leanField === isField))) return key;
         // folders
         let parent: NodeKey | null = null;
@@ -329,7 +327,27 @@ export class LeanProvider {
             decl: kindLabel(ci), proof, axioms: all.length ? all : undefined, leanType: ci && ci.flags & FLAG.type ? true : undefined,
             leanField: ci && isDataField(ci) ? true : undefined,
         };
+        // not read yet: asked first (worker stage 1)
+        if (!k?.tex.has(name) || !ci || ci.axioms < 0) this.work.want(pkg, [{ name, module }]);
         return key;
+    }
+
+    /** Declarations of an open graph (stage 1 of the worker): those not read yet. */
+    async wantGraph(nodes: GNode[]): Promise<void> {
+        const by = new Map<Pkg, { name: string; module: string }[]>();
+        for (const n of nodes) {
+            if (!LeanProvider.isKey(n.key) || !n.qual || !n.uri || n.kind === 'module' || n.kind === 'folder') continue;
+            const pkg = await this.projectOf(vscode.Uri.parse(n.uri));
+            if (!pkg) continue;
+            const l = by.get(pkg) ?? [];
+            l.push({ name: n.qual, module: n.module });
+            by.set(pkg, l);
+        }
+        for (const [pkg, items] of by) {
+            const k = await this.kernelFor(pkg, true);
+            const todo = items.filter(({ name }) => { const c = k?.consts.get(k.byName.get(name) ?? -1); return !k?.tex.has(name) || !c || c.axioms < 0; });
+            if (todo.length) this.work.want(pkg, todo);
+        }
     }
 
     /** Package, module and name of a key: recorded, else from its path and qualified name. */
@@ -494,129 +512,29 @@ export class LeanProvider {
     }
 
     /**
-     * Statement of a constant: the export of its package, else of the workspace project holding it (external
-     * constants its statements use), else computed on demand: `pending` ends when that run does (theorems,
-     * definitions, structures; not instances, projections or generated constants; once per name).
+     * Statement of a constant: the records of the workspace project holding it (own declarations; other packages'
+     * constants from the shared store), else asked from the worker first: `pending` ends when it answered.
      */
     private async texOf(at: Located): Promise<{ tex?: string; en?: string; doc?: string; named?: string[]; pending?: Promise<void> }> {
-        const of = (k: KernelData) => ({ tex: k.tex.get(at.name), en: k.en.get(at.name), doc: k.docs.get(at.name), named: k.named.get(at.name) });
-        const own = at.pkg.kernel;
-        if (own?.tex.has(at.name)) return of(own);
         const host = await this.hostOf(at.pkg);
-        const k = host === at.pkg ? own : await this.kernelFor(host, false);
-        if (k?.tex.has(at.name)) return of(k);
-        const extra = (await this.texExtra(host)).get(at.name);
-        const doc = k?.docs.get(at.name) ?? own?.docs.get(at.name);
-        if (extra) return { tex: extra.tex || undefined, en: extra.en || undefined, doc: extra.doc || doc, named: extra.named.length ? extra.named : undefined };
-        // on demand: a constant of the export's table, with a statement of its own
-        const ci = k?.consts.get(k.byName.get(at.name) ?? -1);
-        const skip = FLAG.instance | FLAG.generated | FLAG.classProjection | FLAG.projection;
-        if (!ci || ci.kind > 4 || ci.flags & skip || host.texAsked?.has(at.name)) return { doc };
-        const module = ci.module ?? at.module;
-        return { doc, pending: this.texRequest(host, at.name, module) };
+        const k = await this.kernelFor(host, true);
+        const s = await this.work.statement(host, at.name, at.module);
+        const doc = k?.docs.get(at.name);
+        if (!s.rec) return { doc, pending: s.pending };
+        return { tex: s.rec.tex || undefined, en: s.rec.en || undefined, doc: s.rec.doc || doc, named: s.rec.named?.length ? s.rec.named : undefined };
     }
 
-    private texUri(host: Pkg): vscode.Uri {
-        const c = this.cacheUri(host);
-        return vscode.Uri.joinPath(c, '..', path.basename(c.fsPath).replace(/\.json$/, '.tex.json'));
-    }
-
-    private async texScript(host: Pkg): Promise<string | undefined> {
+    /** Worker script of a toolchain (lean/v<x.y>/GaffyWorker.lean, GaffyTex.lean inserted), else undefined. */
+    private async workerScript(toolchain: string): Promise<string | undefined> {
         const dir = this.scriptsDir();
-        const pick = dir ? scriptFor(host.toolchain, await fs.readdir(dir).catch(() => [] as string[])) : undefined;
-        const script = dir && pick ? path.join(dir, pick.dir, 'GaffyTexNames.lean') : undefined;
-        return script && (await exists(script)) ? this.assemble(script) : undefined;
+        const pick = dir ? scriptFor(toolchain, await fs.readdir(dir).catch(() => [] as string[])) : undefined;
+        const script = dir && pick ? path.join(dir, pick.dir, 'GaffyWorker.lean') : undefined;
+        if (!script || !(await exists(script))) return undefined;
+        if (!pick!.exact) this.warnOnce(`inexact:${toolchain}`, `gaffy: Lean ${toolchain}: worker script ${pick!.dir} (not tested with this version)`);
+        return this.assemble(script);
     }
 
-    /** Statements on demand stay valid while toolchain, dependency versions (lake-manifest.json) and script match. */
-    private async texFingerprint(host: Pkg, runnable: string): Promise<string> {
-        const h = createHash('sha256').update(host.toolchain).update('\u0000');
-        h.update(await fs.readFile(path.join(host.root, 'lake-manifest.json')).catch(() => Buffer.alloc(0))).update('\u0000');
-        h.update(await fs.readFile(runnable).catch(() => Buffer.alloc(0)));
-        return h.digest('hex');
-    }
-
-    private texExtra(host: Pkg): Promise<Map<string, TexEntry>> {
-        host.texExtra ??= (async () => {
-            const out = new Map<string, TexEntry>();
-            const runnable = await this.texScript(host);
-            if (!runnable) return out;
-            const j = await fs.readFile(this.texUri(host).fsPath, 'utf8').then((t) => JSON.parse(t) as Record<string, unknown>, () => undefined);
-            if (!j || j.gaffy !== 'lean-tex' || j.fingerprint !== (await this.texFingerprint(host, runnable)) || typeof j.tex !== 'object' || !j.tex) return out;
-            for (const [name, v] of Object.entries(j.tex as Record<string, unknown>)) {
-                if (!Array.isArray(v) || !v.slice(0, 3).every((x) => typeof x === 'string')) continue;
-                const named = Array.isArray(v[3]) ? v[3].filter((x: unknown): x is string => typeof x === 'string').slice(0, 20) : [];
-                out.set(name, { tex: v[0].slice(0, 20000), en: (v[1] ?? '').slice(0, 20000), doc: (v[2] ?? '').slice(0, 4000), named });
-            }
-            return out;
-        })();
-        return host.texExtra;
-    }
-
-    /** Queues a name for the next on-demand run of `host` (batched over 300 ms); resolves when that run ends. */
-    private texRequest(host: Pkg, name: string, module: string): Promise<void> {
-        host.texAsked ??= new Set();
-        host.texWaiting ??= new Map();
-        const w = host.texWaiting.get(name);
-        if (w) return w.done;
-        if (!vscode.workspace.isTrusted || vscode.workspace.getConfiguration('gaffy').get<boolean>('leanKernel') === false
-            || name.includes(':') || !validModule(module)) return Promise.resolve();
-        let resolve = () => {};
-        const done = new Promise<void>((r) => { resolve = r; });
-        host.texWaiting.set(name, { module, done, resolve });
-        clearTimeout(host.texTimer);
-        host.texTimer = setTimeout(() => { host.texRunning = (host.texRunning ?? Promise.resolve()).then(() => this.texRun(host)); }, 300);
-        return done;
-    }
-
-    /** One on-demand run: the waiting names, their modules imported; results kept in memory and in `<cache>.tex.json`. */
-    private async texRun(host: Pkg): Promise<void> {
-        const batch = [...(host.texWaiting ?? new Map())];
-        host.texWaiting?.clear();
-        if (!batch.length) return;
-        for (const [name] of batch) host.texAsked?.add(name);
-        const finish = () => { for (const [, w] of batch) w.resolve(); };
-        const lake = await this.lake();
-        const runnable = await this.texScript(host);
-        if (!lake || !runnable) { finish(); return; }
-        const tmp = path.join(os.tmpdir(), `gaffy-tex-${process.pid}-${Date.now()}.json`);
-        const mods = [...new Set(batch.map(([, w]) => w.module))];
-        const args = ['env', 'lean', '--run', runnable, tmp, ...mods.map((m) => `M:${m}`), ...batch.map(([n]) => `N:${n}`)];
-        const run = new Promise<void>((resolve) => {
-            const child = spawn(lake, args, { cwd: host.root, stdio: ['ignore', 'ignore', 'pipe'] });
-            let err = '';
-            child.stderr.on('data', (b: Buffer) => { err = (err + b.toString()).slice(-2000); });
-            child.on('error', (e) => { this.warnOnce(`tex:${e.message}`, `gaffy: lake: ${e.message}`); resolve(); });
-            child.on('close', (code) => void (async () => {
-                try {
-                    if (code !== 0) { this.warnOnce(`tex:${code}`, `gaffy: Lean statements on demand failed (exit ${code}): ${err.trim().split('\n').slice(-2).join(' | ').slice(0, 300)}`); return; }
-                    const j = JSON.parse(await fs.readFile(tmp, 'utf8')) as { gaffy?: string; tex?: unknown };
-                    if (j.gaffy !== 'lean-tex' || !Array.isArray(j.tex)) return;
-                    const extra = await this.texExtra(host);
-                    for (const r of j.tex) {
-                        if (!Array.isArray(r) || !r.slice(0, 4).every((x) => typeof x === 'string')) continue;
-                        const named = Array.isArray(r[4]) ? r[4].filter((x: unknown): x is string => typeof x === 'string').slice(0, 20).map(userName) : [];
-                        extra.set(userName(r[0]), { tex: r[1].slice(0, 20000), en: r[2].slice(0, 20000), doc: r[3].slice(0, 4000), named });
-                    }
-                    const out = this.texUri(host);
-                    await noLinks(host.folder.uri, out);
-                    await fs.mkdir(path.dirname(out.fsPath), { recursive: true });
-                    await fs.writeFile(out.fsPath, JSON.stringify({ gaffy: 'lean-tex', format: 1, fingerprint: await this.texFingerprint(host, runnable),
-                        tex: Object.fromEntries([...extra].map(([n, e]) => [n, [e.tex, e.en, e.doc, e.named]])) }) + '\n');
-                } catch (e) {
-                    this.warnOnce(`tex:${(e as Error).message}`, `gaffy: Lean statements on demand: ${(e as Error).message}`);
-                } finally {
-                    await fs.rm(tmp, { force: true }).catch(() => undefined);
-                    resolve();
-                }
-            })());
-        });
-        vscode.window.setStatusBarMessage(`gaffy: LaTeX of ${batch.length} Lean statement${batch.length > 1 ? 's' : ''} (Lean, about 10 s)`, run);
-        await run;
-        finish();
-    }
-
-    /** Uses of a declaration: checked (kernel export) when the view asks and the export is ready, else written. */
+    /** Uses of a declaration: checked (kernel records) when the view asks and its record is read, else written. */
     async outgoing(key: NodeKey, acc: Record<NodeKey, GNode>): Promise<GEdge[] | undefined> {
         const at = await this.locate(key, acc[key]);
         if (!at) return undefined;
@@ -668,7 +586,8 @@ export class LeanProvider {
         await this.node(pkg, module, name, acc, true);
         const out: GEdge[] = [];
         const seen = new Set<NodeKey>();
-        if (viewScope.getStore()?.lean === 'checked' && k) {
+        // callers in the kernel data once every module of the package is read; before that, written uses
+        if (viewScope.getStore()?.lean === 'checked' && k && pkg.kernelComplete) {
             for (const u of this.kernelUsersOf(pkg, k).get(name) ?? []) {
                 if (out.length >= MAX_USERS) break;
                 const c = k.consts.get(k.byName.get(u.from) ?? -1);
@@ -730,7 +649,7 @@ export class LeanProvider {
         return pkg.kernelUsers;
     }
 
-    /** Build output changed (`.ilean`, `.olean` under a package): parsed data dropped, export checked again. */
+    /** Build output changed (`.ilean`, `.olean` under a package): parsed data dropped, kernel records checked again. */
     invalidate(uri: vscode.Uri): void {
         const f = uri.fsPath;
         if (!/[\\/]\.lake[\\/]build[\\/]lib[\\/]lean[\\/]/.test(f)) return;
@@ -744,13 +663,13 @@ export class LeanProvider {
                     if (f.endsWith('.ilean')) pkg.own.add(mod);
                 }
                 pkg.users = undefined;
-                pkg.kernelCheck = undefined;
-                pkg.kernelTried = false;
+                pkg.kernelUsers = undefined;
+                void this.work.invalidate(pkg);
             });
         }
     }
 
-    // ---- kernel export -------------------------------------------------------------------------------------------
+    // ---- kernel data (host/leanworker.ts) and scripts -------------------------------------------------------------
 
     private scriptsDir(): string | undefined { return this.extensionPath && path.join(this.extensionPath, 'lean'); }
 
@@ -769,62 +688,13 @@ export class LeanProvider {
         return out;
     }
 
-    private async fingerprint(pkg: Pkg, script: string): Promise<string> {
-        const h = createHash('sha256');
-        h.update(pkg.toolchain).update('\u0000').update(await fs.readFile(await this.assemble(script).catch(() => script)).catch(() => Buffer.alloc(0)));
-        for (const m of [...pkg.own].sort()) {
-            const f = path.join(pkg.build, m.split('.').join(path.sep) + '.olean');
-            const s = await fs.stat(f).catch(() => undefined);
-            h.update(`\u0000${m}\u0000${s ? `${s.size}:${Math.floor(s.mtimeMs)}` : '-'}`);
-        }
-        return h.digest('hex');
-    }
-
-    private cacheUri(pkg: Pkg): vscode.Uri {
-        const slug = (path.relative(pkg.folder.uri.fsPath, pkg.root) || path.basename(pkg.root)).replace(/[^A-Za-z0-9_.-]+/g, '_');
-        return vscode.Uri.joinPath(gaffyDir(pkg.folder.uri), 'cache', 'lean', `${slug}.json`);
-    }
-
     /**
-     * Kernel export of a package: loaded from the cache when its fingerprint matches the build output (once per
-     * change of the build output); `start`: else run in the background (trusted workspace, gaffy.leanKernel),
-     * `onDidChange` when done. Undefined until available.
+     * Kernel data of a package (host/leanworker.ts): records on disk, filled in the background (`start`: the worker
+     * may start: trusted workspace, gaffy.leanKernel). Dependencies under `.lake/packages`: their project's.
      */
     async kernelFor(pkg: Pkg, start: boolean): Promise<KernelData | undefined> {
-        const dir = this.scriptsDir();
-        if (!dir) return pkg.kernel;
-        const avail = await fs.readdir(dir).catch(() => [] as string[]);
-        const pick = scriptFor(pkg.toolchain, avail);
-        if (!pick) { this.warnOnce(`script:${pkg.toolchain}`, `gaffy: no Lean export script for ${pkg.toolchain} (scripts: ${avail.join(', ') || 'none'}); written uses only`); return undefined; }
-        const script = path.join(dir, pick.dir, 'GaffyDeps.lean');
-        const cache = this.cacheUri(pkg);
-        const meta = vscode.Uri.joinPath(cache, '..', path.basename(cache.fsPath).replace(/\.json$/, '.meta.json'));
-        let fp = '';
-        if (!pkg.kernelCheck) {
-            pkg.kernelCheck = (async () => {
-                fp = await this.fingerprint(pkg, script);
-                const old = await fs.readFile(meta.fsPath, 'utf8').then((t) => JSON.parse(t) as { fingerprint?: string }, () => undefined);
-                if (old?.fingerprint !== fp) { pkg.kernel = undefined; pkg.kernelUsers = undefined; return; }
-                try {
-                    pkg.kernel = parseKernel(await fs.readFile(cache.fsPath, 'utf8'));
-                    pkg.kernelUsers = undefined;
-                } catch (e) {
-                    pkg.kernel = undefined;
-                    this.warnOnce(`cache:${cache.fsPath}`, `gaffy: Lean export cache unreadable (${(e as Error).message}); it is written again`);
-                }
-            })();
-        }
-        await pkg.kernelCheck;
-        if (pkg.kernel || !start || pkg.kernelRun || pkg.kernelTried) return pkg.kernel;
-        // a dependency (Mathlib under .lake/packages): its constants come with the project's export
         if (pkg.root.includes(`${path.sep}.lake${path.sep}packages${path.sep}`)) return pkg.kernel;
-        if (!vscode.workspace.isTrusted) { this.warnOnce(`trust:${pkg.root}`, 'gaffy: Lean kernel dependencies need a trusted workspace (lake runs the package configuration); written uses only'); return pkg.kernel; }
-        if (vscode.workspace.getConfiguration('gaffy').get<boolean>('leanKernel') === false) return pkg.kernel;
-        pkg.kernelTried = true;
-        if (!pick.exact) this.warnOnce(`inexact:${pkg.toolchain}`, `gaffy: Lean ${pkg.toolchain}: export script ${pick.dir} (not tested with this version)`);
-        if (!fp) fp = await this.fingerprint(pkg, script);
-        pkg.kernelRun = this.run(pkg, script, cache, meta, fp).finally(() => { pkg.kernelRun = undefined; });
-        return pkg.kernel;
+        return this.work.kernel(pkg, start);
     }
 
     /** Package options for checking a file: `leanOptions` of the lakefile, `-D` and `--tstack` of `moreLeanArgs`. */
@@ -893,7 +763,8 @@ export class LeanProvider {
         const at = first && (await this.locate(first.key, first));
         if (!at) return undefined;
         const k = await this.kernelFor(at.pkg, true);
-        if (!k) throw new Error('the known-results report needs the kernel export (running, untrusted workspace, or gaffy.leanKernel off)');
+        if (!k) throw new Error('the known-results report needs the Lean worker (untrusted workspace, or gaffy.leanKernel off)');
+        if (all && !at.pkg.kernelComplete) throw new Error(`the known-results report of the package waits for the Lean worker to read all of ${path.basename(at.pkg.root)} (status bar)`);
         const own = (m?: string) => !!m && at.pkg.own.has(m);
         const names = all ? [...k.decls.keys()] : nodes.filter((n) => LeanProvider.isKey(n.key) && !n.external).map((n) => n.qual);
         const theorems: string[] = [];
@@ -992,44 +863,4 @@ export class LeanProvider {
         return (await exists(f)) ? f : undefined;
     }
 
-    private async run(pkg: Pkg, script: string, cache: vscode.Uri, meta: vscode.Uri, fp: string): Promise<void> {
-        const lake = await this.lake();
-        if (!lake) { this.warnOnce('lake', 'gaffy: lake not found (PATH, ~/.elan/bin); Lean written uses only'); return; }
-        const mods = [...pkg.own].filter(validModule).sort();
-        await noLinks(pkg.folder.uri, cache);
-        await fs.mkdir(path.dirname(cache.fsPath), { recursive: true });
-        const tmp = `${cache.fsPath}.${process.pid}.tmp`;
-        const name = path.basename(pkg.root);
-        const runnable = await this.assemble(script);
-        await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, cancellable: true,
-            title: `gaffy: Lean kernel dependencies of ${name} (${mods.length} modules)` }, (progress, token) => new Promise<void>((resolve) => {
-            const t0 = Date.now();
-            const child = spawn(lake, ['env', 'lean', '--run', runnable, tmp, ...mods], { cwd: pkg.root, stdio: ['ignore', 'ignore', 'pipe'] });
-            let err = '';
-            child.stderr.on('data', (b: Buffer) => {
-                err = (err + b.toString()).slice(-4000);
-                const line = err.trim().split('\n').pop() ?? '';
-                if (line.startsWith('gaffy: ')) progress.report({ message: line.slice(7).slice(0, 120) });
-            });
-            token.onCancellationRequested(() => child.kill());
-            child.on('error', (e) => { this.warnOnce(`run:${e.message}`, `gaffy: lake: ${e.message}`); resolve(); });
-            child.on('close', (code) => void (async () => {
-                if (code === 0) {
-                    try {
-                        await fs.rename(tmp, cache.fsPath);
-                        await fs.writeFile(meta.fsPath, JSON.stringify({ fingerprint: fp, toolchain: pkg.toolchain, script: path.relative(this.extensionPath ?? '', script),
-                            modules: mods.length, seconds: Math.round((Date.now() - t0) / 1000), written: new Date().toISOString() }, null, 1) + '\n');
-                        pkg.kernel = parseKernel(await fs.readFile(cache.fsPath, 'utf8'));
-                        pkg.kernelUsers = undefined;
-                        pkg.kernelCheck = Promise.resolve();
-                        this.changed.fire(pkg.root);
-                    } catch (e) { this.warnOnce(`save:${cache.fsPath}`, `gaffy: Lean export: ${(e as Error).message}`); }
-                } else if (!token.isCancellationRequested) {
-                    void vscode.window.showWarningMessage(plain(`gaffy: Lean kernel export of ${name} failed (exit ${code}): ${err.trim().split('\n').slice(-3).join(' | ').slice(0, 400)}`));
-                }
-                await fs.rm(tmp, { force: true }).catch(() => undefined);
-                resolve();
-            })());
-        }));
-    }
 }

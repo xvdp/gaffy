@@ -14,7 +14,8 @@ import { StyleService } from './style';
 
 export function activate(ctx: vscode.ExtensionContext): void {
     const styles = new StyleService();
-    const provider = new LspProvider(() => vscode.workspace.getConfiguration('gaffy').get<boolean>('includeExternal') ?? false, ctx.extensionUri.fsPath);
+    const provider = new LspProvider(() => vscode.workspace.getConfiguration('gaffy').get<boolean>('includeExternal') ?? false, ctx.extensionUri.fsPath,
+        ctx.globalStorageUri.fsPath);
     const editor = new GaffyEditor(ctx, styles, provider);
     ctx.subscriptions.push(
         styles,
@@ -24,10 +25,13 @@ export function activate(ctx: vscode.ExtensionContext): void {
         }),
     );
     registerCommands(ctx, editor);
-    // Lean kernel export ready (host/lean.ts): views holding Lean declarations ask again (status, checked uses)
-    ctx.subscriptions.push(provider.lean.onDidChange(() => {
+    // Lean records arrived (host/leanworker.ts): views holding declarations of that package ask again (status, checked uses)
+    ctx.subscriptions.push(provider.lean, provider.lean.onDidChange((root) => {
+        const inRoot = (uri?: string) => !!uri && vscode.Uri.parse(uri).fsPath.startsWith(root);
         for (const s of new Set(editor.sessions.values())) {
-            if (Object.keys(s.doc().graph.nodes).some((k) => k.startsWith('lean:'))) void s.refresh(undefined, 'revalidate');
+            let nodes;
+            try { nodes = Object.values(s.doc().graph.nodes); } catch { continue; }
+            if (nodes.some((n) => n.key.startsWith('lean:') && inRoot(n.uri))) void s.refresh(undefined, 'revalidate');
         }
     }));
     ctx.subscriptions.push(vscode.commands.registerCommand('gaffy.checkServers', () => showReport()));

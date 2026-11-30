@@ -3,12 +3,13 @@
 import katex from 'katex';
 import { describe, expect, it } from 'vitest';
 import { sourceTex } from '../src/core/leantex';
+import { emptyKernel, lineRecord, putRecord } from '../src/core/leanstore';
 import { docsUrl, goalChange, goalMath, parseSteps, rowsMath, stepList, stepsMarkdown } from '../src/core/leansteps';
 import { classOf, docCitations, knownMarkdown, referencesByModule } from '../src/core/leanknown';
 import { toText } from '../src/core/grid';
 import { nodeLabel } from '../src/core/labels';
 import {
-    checkedUses, declAt, kindLabel, spanAt, spansOf, leanVersion, moduleOfPath, parseIlean, parseKernel, partAt, scriptFor, statusOf,
+    checkedUses, declAt, kindLabel, spanAt, spansOf, leanVersion, moduleOfPath, parseIlean, partAt, scriptFor, statusOf,
     toolchainDir, userName, validModule, valueStart,
 } from '../src/core/lean';
 import { GNode, NodeKey } from '../src/core/model';
@@ -86,42 +87,53 @@ describe('.ilean files', () => {
     });
 });
 
-const KERNEL = JSON.stringify({
-    gaffy: 'lean-deps', format: 1, lean: '4.35.0', modules: 2,
-    names: ['Moo.Base', 'Moo.Zoinks', 'Zoinks.magoo', 'Moo.shoo', 'Moo.doo', 'Moo.scoobie', 'instAddNat', 'Zoinks.jinkies', 'Zoinks.open', 'sorryAx', 'Zoinks.uses_open', 'Zoinks.ax', 'Zoinks.uses_ax', 'Moo.Bar'],
-    consts: [
-        [2, 0, 1, 0, 5, 7], [3, 1, 0, 0, 10, 0], [4, 1, 0, 0, 12, 0], [5, 0, 0, 0, 14, 7], [6, 1, 0, 1, 0, 0],
-        [7, 1, 1, 0, 9, 0], [8, 0, 1, 0, 20, 8], [9, 2, -1, 0, 0, 8], [10, 0, 1, 0, 25, 8], [11, 2, 1, 0, 30, 16], [12, 0, 1, 0, 31, 16], [13, 4, 0, 2, 3, 0],
-    ],
-    decls: [
-        [2, [3, 4, 13], [5, 6], 7, 0],
-        [7, [], [4, 3], 0, 0],
-        [8, [3], [9], 8, 1],
-        [10, [8], [], 8, 0],
-        [12, [11], [], 16, 0],
-    ],
-    axioms: ['propext', 'Quot.sound', 'Classical.choice', 'sorryAx', 'Zoinks.ax'],
-    docs: [[2, 'Doc of `magoo`.']],
-});
+// worker lines (lean/v4.35/GaffyWorker.lean): statements with uses, constants, axioms
+const LINES = [
+    { t: 'c', n: 'Moo.shoo', k: 1, m: 'Moo.Base', f: 0, l: 10 }, { t: 'c', n: 'Moo.doo', k: 1, m: 'Moo.Base', f: 0, l: 12 },
+    { t: 'c', n: 'Moo.scoobie', k: 0, m: 'Moo.Base', f: 0, l: 14 }, { t: 'c', n: 'instAddNat', k: 1, m: 'Moo.Base', f: 1, l: 0 },
+    { t: 'c', n: 'Moo.Bar', k: 4, m: 'Moo.Base', f: 2, l: 3 }, { t: 'c', n: 'sorryAx', k: 2, m: '', f: 0, l: 0 },
+    { t: 's', n: 'Zoinks.magoo', k: 0, m: 'Moo.Zoinks', f: 0, l: 5, ty: ['Moo.shoo', 'Moo.doo', 'Moo.Bar'], va: ['Moo.scoobie', 'instAddNat'],
+        tex: '\\forall n : \\mathbb{N},\\ n = n', en: 'For every natural number $n$, $n = n$.', nm: [], doc: 'Doc of `magoo`.' },
+    { t: 's', n: 'Zoinks.jinkies', k: 1, m: 'Moo.Zoinks', f: 0, l: 9, ty: [], va: ['Moo.doo', 'Moo.shoo'], tex: '', en: '', nm: [], doc: '' },
+    { t: 's', n: 'Zoinks.open', k: 0, m: 'Moo.Zoinks', f: 0, l: 20, ty: ['Moo.shoo'], va: ['sorryAx'], tex: '', en: '', nm: [], doc: '' },
+    { t: 's', n: '_private.Moo.Zoinks.0.Zoinks.uses_open', k: 0, m: 'Moo.Zoinks', f: 0, l: 25, ty: ['Zoinks.open'], va: [], tex: '', en: '', nm: [], doc: '' },
+    { t: 'a', n: 'Zoinks.magoo', x: ['propext', 'Quot.sound', 'Classical.choice'], so: false },
+    { t: 'a', n: 'Zoinks.open', x: ['sorryAx'], so: true },
+    { t: 'a', n: '_private.Moo.Zoinks.0.Zoinks.uses_open', x: ['sorryAx'], so: false },
+];
 
-describe('kernel export', () => {
-    const k = parseKernel(KERNEL);
-    it('reads uses by part, default filter drops instances', () => {
+function kernelOf(lines: Record<string, unknown>[]) {
+    const k = emptyKernel('4.35.0');
+    for (const j of lines) {
+        const got = lineRecord(j);
+        if (got) putRecord(k, got.name, got.rec, got.rec.module === 'Moo.Zoinks' || got.name.startsWith('Zoinks.'));
+    }
+    return k;
+}
+
+describe('kernel records', () => {
+    const k = kernelOf(LINES);
+    it('reads uses by part, default filter drops instances; private names as written', () => {
         expect(checkedUses(k, k.decls.get('Zoinks.magoo')!)).toEqual([
             { name: 'Moo.shoo', part: 'type' }, { name: 'Moo.doo', part: 'type' }, { name: 'Moo.Bar', part: 'type' }, { name: 'Moo.scoobie', part: 'value' },
         ]);
         expect(k.docs.get('Zoinks.magoo')).toBe('Doc of `magoo`.');
-        expect(kindLabel(k.consts.get(13))).toBe('class');
-        expect(kindLabel(k.consts.get(6))).toBe('instance');
-        expect(() => parseKernel('{"gaffy": "lean-deps", "format": 2}')).toThrow();
+        expect(k.tex.get('Zoinks.magoo')).toBe('\\forall n : \\mathbb{N},\\ n = n');
+        expect(kindLabel(k.consts.get(k.byName.get('Moo.Bar')!))).toBe('class');
+        expect(kindLabel(k.consts.get(k.byName.get('instAddNat')!))).toBe('instance');
+        expect(k.decls.has('Zoinks.uses_open')).toBe(true);
     });
-    it('status: proved theorems on standard axioms, own sorry, sorry below, other axioms; definitions carry no ∎', () => {
+    it('status: proved on standard axioms, own sorry, sorry below; definitions and declarations not read yet carry none', () => {
         const st = (n: string) => { const d = k.decls.get(n)!; const c = k.consts.get(k.byName.get(n)!)!; return statusOf(k, c.kind, d.axioms, d.ownSorry); };
         expect(st('Zoinks.magoo')).toBe('proved');
         expect(st('Zoinks.jinkies')).toBeUndefined();
         expect(st('Zoinks.open')).toBe('sorry');
         expect(st('Zoinks.uses_open')).toBe('depends');
-        expect(st('Zoinks.uses_ax')).toBe('axiom');
+        // statement read, axioms not yet: no status, no axioms
+        const k2 = kernelOf(LINES.filter((j) => j.t !== 'a'));
+        const d = k2.decls.get('Zoinks.magoo')!;
+        expect(d.axioms).toBe(-1);
+        expect(statusOf(k2, 0, d.axioms, d.ownSorry)).toBeUndefined();
     });
 });
 
@@ -193,10 +205,6 @@ describe('LaTeX from source text', () => {
         const d = sourceTex('def Zoinks.P : Prop :=\n  ∀ (N : ℕ) [NeZero N], ∃ n, n = N % 2 ∧ {x | x ∈ s} ⊆ t');
         expect(d.head).toBe('def Zoinks.P');
         expect(() => render(d.tex)).not.toThrow();
-    });
-    it('reads the LaTeX of the kernel export', () => {
-        const k = parseKernel(KERNEL.replace('"docs":[', '"tex": [[2, "\\\\forall n : \\\\mathbb{N},\\\\ n = n"]], "docs":['));
-        expect(k.tex.get('Zoinks.magoo')).toBe('\\forall n : \\mathbb{N},\\ n = n');
     });
 });
 

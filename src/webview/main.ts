@@ -769,7 +769,7 @@ function implicitOf(p: { from: NodeKey; to: NodeKey }): string | undefined {
 /** Lean uses (Options > Lean uses, toolbar): what each choice draws. */
 const LEAN_USES = {
     source: 'Source references: constants named in each declaration\'s source text, from the .ilean files of lake build. A reference before the declaration\'s := counts as statement, after it as proof.',
-    kernel: 'Kernel terms: constants in each declaration\'s checked statement and proof term, from the .olean files of lake build (kernel export, setting gaffy.leanKernel), including lemmas chosen by tactics. Excludes instances, class projections, generated constants and Lean core.',
+    kernel: 'Kernel terms: constants in each declaration\'s checked statement and proof term, from the .olean files of lake build (Lean worker, setting gaffy.leanKernel), including lemmas chosen by tactics. Excludes instances, class projections, generated constants and Lean core.',
 };
 
 const isLeanView = () => !!doc && Object.keys(doc.graph.nodes).some((k) => k.startsWith('lean:'));
@@ -1216,7 +1216,7 @@ function cardRender() {
             if (lean.en) copy.push(lean.en);
         } else {
             if (math) el.append('div').attr('class', 'mathnote').text(lean.pending ? 'mathematics: computing (Lean, about 10 s); as written:'
-                : 'mathematics needs the kernel export (setting gaffy.leanKernel); as written:');
+                : 'mathematics: not read yet (Lean worker, status bar; setting gaffy.leanKernel); as written:');
             // Lean: lines as written, no signature layout
             const sig = el.append('div').attr('class', 'sig lean');
             for (const line of code.split('\n').slice(0, 40)) sig.append('div').text(visible(line) || ' ');
@@ -1337,7 +1337,7 @@ function tooltip(d: LabelSpan, leanHover?: LeanHover): string {
         const keyword = leanHover?.keyword ?? n.decl;
         lines.push(`${keyword ? `${keyword} ` : ''}${n.qual || n.module}${status ? `  ${status}` : ''}`);
         if (n.path) lines.push(`${n.path}${n.line !== undefined ? `:${n.line + 1}` : ''}`);
-        if (!status && !n.decl) lines.push('status needs the kernel export (setting gaffy.leanKernel, trusted workspace)');
+        if (!n.decl || (n.decl === 'theorem' && !status)) lines.push('status: not read yet (Lean worker, status bar; setting gaffy.leanKernel, trusted workspace)');
         if (n.detail && !leanHover?.doc) lines.push(n.detail);
     } else {
         lines.push(n.qual ? `${n.module}.${n.qual}` : n.module);
@@ -2017,7 +2017,7 @@ function toolbar() {
             { label: 'Source references', title: LEAN_USES.source, on: v.lean !== 'checked', act: () => commit((x) => { delete x.view.lean; }) },
             { label: 'Kernel terms', title: LEAN_USES.kernel, on: v.lean === 'checked', act: () => commit((x) => { x.view.lean = 'checked'; }) },
         ] } as Section, { caption: 'Lean hover', radio: true, items: [
-            { label: 'Mathematics (LaTeX)', title: 'the statement the kernel checked, printed as mathematics (fractions, sums, integrals; implicit arguments left out), with an English reading; kernel export',
+            { label: 'Mathematics (LaTeX)', title: 'the statement the kernel checked, printed as mathematics (fractions, sums, integrals; implicit arguments left out), with an English reading; Lean worker',
                 on: v.leanMath !== 'lean', act: () => commit((x) => { delete x.view.leanMath; }) },
             { label: 'Lean (as written)', title: 'the statement as written in the source', on: v.leanMath === 'lean', act: () => commit((x) => { x.view.leanMath = 'lean'; }) },
         ] } as Section, { caption: 'Lean types', radio: true, items: [

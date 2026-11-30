@@ -2,7 +2,7 @@
   "name": "gaffy",
   "displayName": "gaffy",
   "description": "Persistent, manipulable call graphs on a character grid, rendered with D3",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "publisher": "xvdp",
   "license": "Apache-2.0",
   "repository": {
@@ -75,7 +75,28 @@
         "gaffy.leanKernel": {
           "type": "boolean",
           "default": true,
-          "description": "Lean: in trusted workspaces, run gaffy's kernel export (lake env lean --run) once per build of a Lake package, cached in .baggy/gaffy/cache/lean/: proof status (∎ proved, sorry), declaration kinds, checked uses (Options > Lean uses). Reads .olean files, builds nothing. Off: written uses from .ilean files only."
+          "description": "Lean: in trusted workspaces, gaffy's Lean worker (lake env lean --run, lean/v<x.y>/GaffyWorker.lean) reads the kernel data of the package in the background: declarations of open graphs first (statements, then proof status), then what they use, then the rest of the package; records kept in .baggy/gaffy/cache/lean/<package>/: proof status (∎ proved, sorry), declaration kinds, statements as LaTeX, checked uses (Options > Lean uses). Reads .olean files, builds nothing. Off: written uses from .ilean files only."
+        },
+        "gaffy.leanMathlib": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "always",
+            "off"
+          ],
+          "default": "idle",
+          "enumDescriptions": [
+            "when nothing else is queued for a minute and the processors are mostly free",
+            "as soon as the packages are read",
+            "never: statements of other packages only when a graph or hover needs them"
+          ],
+          "description": "Lean: statements (LaTeX, English, docstrings) of every declaration of the packages a project depends on (Mathlib, ...), read by the Lean worker after the project, into a store shared by all projects on the same package versions (extension global storage)."
+        },
+        "gaffy.leanMemoryGB": {
+          "type": "number",
+          "default": 16,
+          "minimum": 0,
+          "description": "Lean: memory (GB) that must stay available to other programs; the Lean worker (6 to 12 GB) waits, and stops, while less is available."
         },
         "gaffy.exportWebLinks": {
           "type": "boolean",

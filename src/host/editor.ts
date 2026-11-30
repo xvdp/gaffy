@@ -148,6 +148,8 @@ export class Session {
             trace: cfg.get<boolean>('trace') ?? false,
             held: this.held, debugLayout: cfg.get<boolean>('debugLayout') ?? false, exportWebLinks: cfg.get<boolean>('exportWebLinks') ?? false };
         void this.panel.webview.postMessage({ type: 'state', text: this.document.getText(), name: this.name, style, exclude, settings, busy: this.busy });
+        // Lean declarations of the view: read first by the Lean worker (host/leanworker.ts, stage 1)
+        try { void this.host.provider.lean.wantGraph(Object.values(this.doc().graph.nodes)); } catch { /* invalid JSON: nothing to ask */ }
     }
 
     private queue: Promise<void> = Promise.resolve();

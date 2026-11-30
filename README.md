@@ -74,13 +74,15 @@ Examples of interactions with 1, 3 and 5, below.
 ## VS Code tab > RMB over a function >  menu > 
 
 ```
-`Show gaffy Tree`     # creates a caller and called graph.
+`Show gaffy Tree`     # creates a call graph expanded one layer to calls and called of function.
+    same cmd in RMB over file in VSCode explorer creates a graph for every function in the file as seed.
 
->> └─▶> folded caller | call. Click to expand.
+Symbols:
+ >> └─▶> folded caller | call. Click to expand.
  ────▶    expanded calls. Click on arrowheads collapse.
  ·─·─▶    call across languages.
- ····▶    Class members. Pylance patch to permit tracing a call path to an instanced class.
-Select and delete a closes callers. Code can be filtered by folders.
+ ····▶    Class members. Pylance patch to trace call paths across instanced classes.
+Click select and delete a closes callers. Shift-click extend selection. Further select options in gaffy canvas RMB menu. Code can be filtered by folders: Options > Folders.
 ```
 
   &nbsp;<b> VS Code function RMB context --> gaffy window with D3 Vectors </b>&nbsp;
@@ -93,6 +95,8 @@ Select and delete a closes callers. Code can be filtered by folders.
 ```
 `Add to gaffy Tree`  # adds a new `seed` to the tree, expanding and colouring nodes on paths between seeds.
 ```
+
+Note, adding a new seed node opens any path that exists between seeds,  and also expands callers and called functions of the new seed. To show only the connections as in image below toggle `Options > Path between seeds only`. Turning that off allows to expand the tree again.
 
 <p align="left">
   <img src="./images/gaffy_amenu.png" alt="Editor right click on a function: gaffy> Call Hierarchy (up)" width="47%" align="middle">
@@ -166,10 +170,10 @@ As GRH was proved when I was writing this, I added Lean target and changed a bit
 Specific to lean.
 * Arrow heads replaced by `::` for statements, `:=` theorems or lemmas, and `∎` when prooved without `sorryAx`. 
 * mathlib toggle in toolbar. Types definitions can be shown as nodes or optionally as eggyolk colored symbol suffixes to statements.
-* Optional $LaTeX$ and English autotranslate of the lean statement on a hover window. Includes dependency listing. Copiable.
-* Ungrouped default view. Caveat: lines tangle a bit.
+* Optional $LaTeX$ and English autotranslate of the lean statement on a hover window. Includes dependency listing. Copiable. Parsing matlib into latex is done in preferential order, first the gaffy tree initialized, then its complete reference tree, and finally the entire mathlib, and stored in `.baggy/` folder. Ensure it is `.gitignore`'d. **# TODO: better strategy.** As I read into lean infoview, I'll improve this.
+* Ungrouped default view. Caveat: lines tangle a bit as they stack vertically, the example below moved a few nodes.
 
-I don't know how useful this is but it was a fun way to read the proof for me. 
+I don't know how useful this is but it has been a fun way for me to to read the proof. 
 The example is from the `ghr-compact/` version of  https://github.com/lsernau/grh-lean/.  
 
 <p align="left">

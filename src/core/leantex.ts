@@ -3,7 +3,7 @@
  * each token mapped (`∀` => `\forall`, `ℝ` => `\mathbb{R}`, `x₁` => `x_{1}`, `x ^ (a - 1)` => `x^{(a - 1)}`);
  * names of more than one letter as `\operatorname`; source lines kept as rows. No structure beyond exponents:
  * `f x`, `(n : ℂ)` and dot notation `χ.IsPrimitive` stay as typed. The checked statement with structure comes from
- * the kernel export (lean/v<x.y>/GaffyDeps.lean, GaffyTex).
+ * the kernel records (lean/v<x.y>/GaffyWorker.lean, GaffyTex).
  */
 
 const GREEK: Record<string, string> = {

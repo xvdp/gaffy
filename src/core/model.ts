@@ -34,11 +34,11 @@ export interface GNode {
     decl?: string;
     /** Lean: proved (theorem on standard axioms only), sorry (own), depends (sorry below), axiom (another axiom below). */
     proof?: 'proved' | 'sorry' | 'depends' | 'axiom';
-    /** Lean: every axiom below it, statement and proof (`#print axioms`); kernel export only. */
+    /** Lean: every axiom below it, statement and proof (`#print axioms`); kernel records only. */
     axioms?: string[];
-    /** Lean: declares a type (structure, inductive type, type-valued definition); kernel export only. */
+    /** Lean: declares a type (structure, inductive type, type-valued definition); kernel records only. */
     leanType?: boolean;
-    /** Lean: data field of a structure (`Complex.re`, not a field holding a proposition); kernel export only. */
+    /** Lean: data field of a structure (`Complex.re`, not a field holding a proposition); kernel records only. */
     leanField?: boolean;
 }
 

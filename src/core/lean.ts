@@ -4,9 +4,9 @@
  * Two sources:
  * - `.ilean` (per module, written by `lake build` for editor features): declarations with ranges; per enclosing
  *   declaration the constants its source names, with positions ("written" uses). Format version 5 (Lean 4.35).
- * - kernel export (lean/v<major.minor>/GaffyDeps.lean, run in the package): per declaration the constants of its
- *   checked type and value, generated constants replaced by what they use ("checked" uses); transitive axioms; own
- *   `sorry`; kinds, flags and docstrings.
+ * - kernel records (lean/v<major.minor>/GaffyWorker.lean run in the package, host/leanworker.ts, core/leanstore.ts):
+ *   per declaration the constants of its checked type and value, generated constants replaced by what they use
+ *   ("checked" uses); transitive axioms; own `sorry`; kinds, flags, statements and docstrings.
  *
  * Uses split by declaration part, Lean's `name : type := value`: `type` (statement of a theorem, type of a
  * definition) and `value` (proof of a theorem, body of a definition). Written uses split by position at the
@@ -171,10 +171,10 @@ export function valueStart(lines: readonly string[], d: IleanDecl): { line: numb
 export const partAt = (start: { line: number; col: number } | undefined, line: number, col: number): Part =>
     !start || line > start.line || (line === start.line && col >= start.col) ? 'value' : 'type';
 
-// ---- kernel export --------------------------------------------------------------------------------------------
+// ---- kernel data ----------------------------------------------------------------------------------------------
 
 export const KINDS = ['theorem', 'def', 'axiom', 'opaque', 'inductive', 'constructor', 'recursor', 'quot'] as const;
-/** Constant flags of the export (GaffyDeps.lean): `type`: declares a type (structure, inductive, type-valued definition). */
+/** Constant flags (GaffyWorker.lean): `type`: declares a type (structure, inductive, type-valued definition). */
 export const FLAG = { instance: 1, class: 2, classProjection: 4, projection: 8, generated: 16, core: 32, type: 64 } as const;
 /** Hidden by default: instances, class projections (`HMul.hMul`, parent classes), generated constants, Lean core. */
 export const HIDDEN = FLAG.instance | FLAG.classProjection | FLAG.generated | FLAG.core;
@@ -202,58 +202,15 @@ export interface KernelData {
     named: Map<string, string[]>;
 }
 
-/** Parses a kernel export (format 1). Throws on another format or a malformed file. */
-export function parseKernel(text: string): KernelData {
-    const j = JSON.parse(text) as Record<string, unknown>;
-    if (j.gaffy !== 'lean-deps' || j.format !== 1) throw new Error('not a gaffy Lean export (format 1)');
-    const names = Array.isArray(j.names) ? j.names.map((x) => (typeof x === 'string' ? x : '')) : [];
-    const axioms = Array.isArray(j.axioms) ? j.axioms.filter((x): x is string => typeof x === 'string') : [];
-    const nameOf = (i: unknown) => (Number.isInteger(i) && (i as number) >= 0 && (i as number) < names.length ? names[i as number] : undefined);
-    const consts = new Map<number, KernelConst>();
-    for (const r of Array.isArray(j.consts) ? j.consts : []) {
-        if (!Array.isArray(r) || r.length < 5) continue;
-        const name = nameOf(r[0]);
-        if (!name) continue;
-        consts.set(r[0], { name: userName(name), kind: Number(r[1]), module: r[2] >= 0 ? nameOf(r[2]) : undefined,
-            flags: Number(r[3]) || 0, line: Number(r[4]) || 0, axioms: Number(r[5]) || 0 });
-    }
-    const ids = (x: unknown) => Int32Array.from(Array.isArray(x) ? x.filter((i) => Number.isInteger(i) && i >= 0 && i < names.length) : []);
-    const decls = new Map<string, KernelDecl>();
-    for (const r of Array.isArray(j.decls) ? j.decls : []) {
-        if (!Array.isArray(r) || r.length < 5) continue;
-        const name = nameOf(r[0]);
-        if (!name) continue;
-        const u = userName(name);
-        decls.set(u, { name: u, type: ids(r[1]), value: ids(r[2]), axioms: Number(r[3]) || 0, ownSorry: r[4] === 1 });
-    }
-    const byName = new Map<string, number>();
-    for (const [i, c] of consts) byName.set(c.name, i);
-    const docs = new Map<string, string>();
-    for (const r of Array.isArray(j.docs) ? j.docs : []) {
-        const name = Array.isArray(r) ? nameOf(r[0]) : undefined;
-        if (name && typeof r[1] === 'string') docs.set(userName(name), r[1]);
-    }
-    const tex = new Map<string, string>();
-    const en = new Map<string, string>();
-    const named = new Map<string, string[]>();
-    for (const r of Array.isArray(j.tex) ? j.tex : []) {
-        const name = Array.isArray(r) ? nameOf(r[0]) : undefined;
-        if (!name) continue;
-        if (typeof r[1] === 'string') tex.set(userName(name), r[1].slice(0, 20000));
-        if (typeof r[2] === 'string') en.set(userName(name), r[2].slice(0, 20000));
-        const refs = Array.isArray(r[3]) ? r[3].filter((x: unknown): x is string => typeof x === 'string').slice(0, 20).map(userName) : [];
-        if (refs.length) named.set(userName(name), refs);
-    }
-    return { lean: typeof j.lean === 'string' ? j.lean : '', names, consts, decls, byName, axioms, docs, tex, en, named };
-}
-
-/** Axiom names of a bit set. */
-export const axiomNames = (k: KernelData, bits: number): string[] => k.axioms.filter((_, i) => Math.floor(bits / 2 ** i) % 2 === 1);
+/** Axiom names of a bit set; none while not computed (`bits` -1). */
+export const axiomNames = (k: KernelData, bits: number): string[] => (bits < 0 ? [] : k.axioms.filter((_, i) => Math.floor(bits / 2 ** i) % 2 === 1));
 
 export type ProofStatus = 'proved' | 'sorry' | 'depends' | 'axiom';
 
 /** Status from transitive axioms; `proved` for theorems only. */
+/** Proof status; undefined for definitions and while the axioms are not computed (`bits` -1). */
 export function statusOf(k: KernelData, kind: number, bits: number, ownSorry: boolean): ProofStatus | undefined {
+    if (bits < 0) return undefined;
     if (ownSorry) return 'sorry';
     const ax = axiomNames(k, bits);
     if (ax.includes('sorryAx')) return 'depends';

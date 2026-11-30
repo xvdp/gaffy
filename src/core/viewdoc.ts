@@ -71,7 +71,7 @@ export interface ViewSpec {
     stdlib?: boolean;                        // with external code, the standard library; default: gaffy.includeStandardLibrary
     save?: boolean;                          // file saved after every change, whatever gaffy.autoSave says (script views)
     between?: boolean;                       // drawn: only functions on call paths between seeds (scene.ts `onPaths`)
-    lean?: 'checked';                        // Lean uses: checked (kernel export); default written (`.ilean`); host/lean.ts
+    lean?: 'checked';                        // Lean uses: checked (kernel records); default written (`.ilean`); host/lean.ts
     leanMath?: 'lean' | 'source' | 'kernel'; // Lean hover: 'lean' the source text; default (absent, 'kernel', 'source') mathematics
     leanTypes?: 'nodes';                     // Lean types and data fields of structures: nodes; default symbols after the users' names
     pinned?: NodeKey[];                      // grow: functions shown without an opener (the paths left by `between` off)

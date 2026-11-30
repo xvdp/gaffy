@@ -13,7 +13,7 @@
 | GLSL | WebGL GLSL Editor (registers a provider) | yes | language server; without it: text |
 | Slang | Slang (slangd 1.8): definitions and document symbols, no references (measured) | no | text: call sites by go to definition; callers by a scan of workspace Slang files |
 | HLSL, WGSL, Metal | per extension | usually no | text: document symbols, else a C-like outline; go to definition when offered, else by name |
-| Lean 4 | none needed: Lake build output | from `.ilean`, `.olean` | `.ilean` files (written uses, positions); kernel export `lean/v<x.y>/GaffyDeps.lean` (checked uses, statement or proof, axioms, `sorry`); [src/host/lean.ts](../src/host/lean.ts), [src/core/lean.ts](../src/core/lean.ts) |
+| Lean 4 | none needed: Lake build output | from `.ilean`, `.olean` | `.ilean` files (written uses, positions); Lean worker `lean/v<x.y>/GaffyWorker.lean` (checked uses, statement or proof, axioms, `sorry`, statements as LaTeX); [src/host/lean.ts](../src/host/lean.ts), [src/host/leanworker.ts](../src/host/leanworker.ts), [src/core/lean.ts](../src/core/lean.ts), [src/core/leanstore.ts](../src/core/leanstore.ts) |
 
 Text calls ([src/core/textcalls.ts](../src/core/textcalls.ts)): comments, strings, preprocessor lines masked; functions and containers (`struct`, `class`, `namespace`, `interface`, `extension`, `cbuffer`) from document symbols, else brace matching; call site: name + `(` (optional `<…>`), control keywords excluded; constructor of a project type counted when a function of that name exists; calls through function pointers or macros missed. Name rules per language: [src/core/langs.ts](../src/core/langs.ts). External code (installed packages, `target/`, `_deps/`, `/usr/include`): hidden unless `gaffy.includeExternal`.
 
@@ -99,7 +99,8 @@ src/core/             TypeScript, no VS Code API: runs in the host (export), the
   style.ts              style defaults and merge
   langs.ts, textcalls.ts  language rules; calls found in text for shader languages
   weblinks.ts           git remote -> https web base; file links at a commit (GitHub, GitLab, Bitbucket)
-  lean.ts               Lean: .ilean and kernel export parsing, value start, proof status, export script per toolchain
+  lean.ts               Lean: .ilean parsing, kernel data, value start, proof status, script per toolchain
+  leanstore.ts          Lean kernel records: worker lines, record files (own modules, external, shared), kernel data filled incrementally
   leantex.ts            Lean source text -> LaTeX, symbol by symbol (hover: LaTeX from source text)
   leansteps.ts          Lean proof steps (GaffySteps.lean output): goal states per tactic, changes, Markdown; no menu entry
   leanknown.ts          Lean known-results report: citations (docstrings, REFERENCES.md), classes, Markdown
@@ -115,7 +116,8 @@ src/host/             extension host: Node.js, VS Code API
   settings.ts           gaffy.autoSave read per folder, written where it takes effect
   sources.ts            rule links of the debugging panel: local gaffy sources, else GitHub at the build commit
   git.ts                commit for view file names; remote, commit and root for export web links
-  lean.ts               Lean provider: Lake package build output, nodes and uses, kernel export run and cache
+  lean.ts               Lean provider: Lake package build output, nodes and uses, statements, kernel data
+  leanworker.ts         Lean worker: one process at a time, queue by stage (graph, its uses, package, other packages when idle), record files, memory rule
   scope.ts              URI scheme gate (`readable`)
   safefs.ts             no writes through symbolic links under `.baggy/gaffy/` (`noLinks`)
   seedspec.ts           seeds written by name in a view file (`<path>#<qualified name>`, `<path>:<line>`)
@@ -125,9 +127,8 @@ src/webview/main.ts   webview: D3 rendering, interaction, toolbar and options
 src/webview/dbgpanel.ts  layout debugging panel: Rules, Actions (running log), Calls (how each call line is drawn)
 test/                 vitest tests, fixtures, golden text renders
 lean/v4.35/            per Lean version (kept per version; newest older one for a newer toolchain); lean-toolchain pins the editor check:
-                         GaffyDeps.lean kernel export (uses, axioms, type flags, statements as LaTeX rows and English, also of
-                         external constants the statements use), GaffyTexNames.lean statements of named constants on demand,
-                         GaffySteps.lean tactic steps of one declaration (goals as LaTeX, constants named), GaffyKnown.lean
+                         GaffyWorker.lean kernel data on request (statements with uses, statements, axioms, a module's
+                         declarations; JSON lines over stdin and stdout), GaffySteps.lean tactic steps of one declaration (goals as LaTeX, constants named), GaffyKnown.lean
                          library search of statements without the project's modules; GaffyTex.lean LaTeX and English printer,
                          inserted by host/lean.ts `assemble` at the line `-- gaffy: GaffyTex.lean` of the others
 scripts/preview.mjs   browser preview of the webview with fixtures and simulated steps (GAFFY_PREVIEW_FILE=<view> for any view file; steps=…, trace=1)
@@ -183,7 +184,7 @@ Threat model: a workspace or a `.gaffy` file comes from someone else (a cloned r
 | Writes under `.baggy/gaffy/` | Call cache, trace, exports, new views and `style.json` never write through a symbolic link: every existing path segment below the workspace folder is checked with lstat first (`noLinks` in `src/host/safefs.ts`); a repository shipping `.gaffy/cache/calls.json` as a link to a shell startup file cannot make gaffy truncate or append to it. The trace writes only in a trusted workspace and rotates at 20 MB. |
 | Settings from the workspace | `package.json` lists `gaffy.trace`, `gaffy.exclude` and `gaffy.style` as restricted configurations: in an untrusted workspace VS Code reads them from user settings only. Globs match in linear time (`globMatcher`, no regular expression to backtrack); style numbers are clamped to the ranges of `schemas/style.schema.json` (`boundedStyle`). |
 | View files | `parseDoc` keeps strings in lists, drops special keys and values of the wrong type in keyed records, bounds offsets to ±1000 and locks to [0, 2000] cells; routing searches grids up to 10⁶ cells and draws larger ones with fallback lines, so a crafted file cannot allocate gigabytes. |
-| Lean kernel export | `lake env lean --run <extension>/lean/v<x.y>/GaffyDeps.lean <cache file> <modules>` in the Lake package folder: trusted workspace only (Lake evaluates the package configuration), package inside a workspace folder, no shell, module names checked (`validModule`); `lake` from `PATH` or `~/.elan/bin`. Reads `.olean` files, writes only the cache file under `.baggy/gaffy/cache/lean/` (`noLinks`). Packages under another package's `.lake/packages` (Mathlib, Batteries): no export run; their files resolve through the workspace project (`projectOf`). Statements on demand (`GaffyTexNames.lean`, a hover of a constant outside the export): the same conditions; arguments `M:<module>` (checked by `validModule`) and `N:<name>` (no `:`); output a temporary file, kept in `<package>.tex.json` under the cache folder. `.ilean` and export data: labels set as text, status values from a fixed set. |
+| Lean worker | `lake env` in the Lake package folder (the package's search path), then `<LEAN> --run <extension>/lean/v<x.y>/GaffyWorker.lean <modules>` with that environment: trusted workspace only (Lake evaluates the package configuration), package inside a workspace folder, no shell, module names checked (`validModule`), names with spaces not sent; `lake` from `PATH` or `~/.elan/bin`; lower CPU priority (`os.setPriority` 10); one process at a time, stopped after 30 s without work and while less than `gaffy.leanMemoryGB` stays available to other programs. Reads `.olean` files, writes nothing itself; gaffy writes the records under `.baggy/gaffy/cache/lean/<package>/` (`noLinks`) and other packages' statements in the extension's global storage. Packages under another package's `.lake/packages` (Mathlib, Batteries): no worker of their own; their files resolve through the workspace project (`projectOf`). Records: labels set as text, status values from a fixed set. |
 | Lean steps and search | `lake env lean --run .../GaffySteps.lean` (one file checked again in memory: options from the lakefile, `-D` and `--tstack` of `moreLeanArgs` only, values `[\w.-]+`) and `.../GaffyKnown.lean` (dependency roots imported, statements read from `.olean` files): trusted workspace only, no shell, input and output in the system temporary folder; results written as Markdown under `.baggy/gaffy/` (`noLinks`). |
 | KaTeX | Lean hover formulas from the source text or the export: `trust: false` (no `\href`, `\url`, `\html...`), `maxSize`, `maxExpand`; errors render in place. Stylesheet and woff2 fonts from `dist/katex/` (webview resources). |
 | Export | Writes only under the project's `.baggy/gaffy/`; file names keep `[A-Za-z0-9_.-]`; HTML text and attributes are escaped (`&`, `<`, `>`, `"`, `'`); links are paths relative to `.baggy/gaffy/` and start with `./` or `../`, so no first segment reads as a scheme; with `gaffy.exportWebLinks`, links are `https://` URLs built from the origin remote (`src/core/weblinks.ts`): credentials dropped, other schemes and local remotes refused, path segments URI-encoded. |
@@ -224,7 +225,9 @@ Trace reader: `tools/gaffy-trace.mjs` prints control, zero-width and bidirection
 | `gaffy.includeExternal` | false | new views: show external code (Options > Folders per view): installed packages (site-packages, node_modules), stubs, system headers, build output, wasm-pack glue; Lean: Lake dependencies (Mathlib, `.lake/packages`) |
 | `gaffy.includeStandardLibrary` | false | new views, with external code: builtins and standard library (Python typeshed `stdlib`, `pythonX.Y`; Rust core, alloc, std; C++ standard headers; TypeScript `lib.*.d.ts`); off: installed packages only; drawn without the language server |
 | `gaffy.exportWebLinks` | false | Save as Text: .md links point to the origin remote at the current commit (valid once pushed); off: relative to `.baggy/gaffy/` |
-| `gaffy.leanKernel` | true | Lean, trusted workspaces: kernel export once per package build, cached in `.baggy/gaffy/cache/lean/` (status ∎ and sorry, kinds, checked uses) |
+| `gaffy.leanKernel` | true | Lean, trusted workspaces: the Lean worker reads kernel data in the background, graphs first; records in `.baggy/gaffy/cache/lean/<package>/` (status ∎ and sorry, kinds, statements, checked uses) |
+| `gaffy.leanMathlib` | idle | Lean: statements of every declaration of the packages a project depends on, into the shared store: `idle` (nothing queued for a minute, processors mostly free), `always`, `off` |
+| `gaffy.leanMemoryGB` | 16 | Lean: memory that stays available to other programs; the worker waits and stops below it |
 | `gaffy.autoSave` | true | save the view file after each graph change |
 | `gaffy.refreshOnSave` | touched | update policy after a source save |
 | `gaffy.openDefinitions` | true | Open Definitions: a view from the editor opens beside it; a click opens the definition next to the graph. Off: active column; a click only selects |

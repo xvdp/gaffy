@@ -1,5 +1,5 @@
 /-
-gaffy: LaTeX and English of checked statements, shared by GaffyDeps.lean and GaffySteps.lean. gaffy inserts this file
+gaffy: LaTeX and English of checked statements, shared by GaffyWorker.lean and GaffySteps.lean. gaffy inserts this file
 at the line `-- gaffy: GaffyTex.lean` of those scripts before running them (src/host/lean.ts `assemble`); alone it
 checks as a file of definitions.
 
