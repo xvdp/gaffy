@@ -101,72 +101,72 @@ Outside the view:
 
 ## 2. Interpreters
 
-| function | code | view fields written | what it does |
+| function | code | view fields written | action |
 |---|---|---|---|
-| `commit` | [main.ts:211](../src/webview/main.ts#L211) | any | clones the view, applies the change, redraws, posts the text to the host (an undo step) |
+| `commit` | [main.ts:211](../src/webview/main.ts#L211) | any | clones view, applies, redraws and posts text to host (1 undo) |
 | `toggleSides` | [main.ts:844](../src/webview/main.ts#L844) | `open` | closes both sides, or opens every side with more |
-| `setSide` | [main.ts:854](../src/webview/main.ts#L854) | `open`; `hidden`, `cut` (restore) | opens or closes one side; asks the host for data the side lacks; starts the move handover (h34) |
-| `markerClick` | [main.ts:889](../src/webview/main.ts#L889) | via `setSide`, `restoreHidden` | opens the side, else brings hidden neighbors back |
-| `restoreHidden` | [main.ts:899](../src/webview/main.ts#L899) | `hidden`, `cut` | shows the hidden neighbors of one side and the hidden functions on their way from the seeds |
-| `closingOf` | [main.ts:926](../src/webview/main.ts#L926) | via `setSide` | chooses the side an arrowhead closes |
-| `isolateCalls`, `isolate`, `hide` | [main.ts:961](../src/webview/main.ts#L961) | `hidden` | keeps the given functions (and their path from the seeds); hides the rest, seeds excepted |
+| `setSide` | [main.ts:854](../src/webview/main.ts#L854) | `open`; `hidden`, `cut` (restore) | opens or closes a side; asks host for missing data; starts move handover (h34) |
+| `markerClick` | [main.ts:889](../src/webview/main.ts#L889) | via `setSide`, `restoreHidden` | opens side, else brings hidden neighbors back |
+| `restoreHidden` | [main.ts:899](../src/webview/main.ts#L899) | `hidden`, `cut` | shows hidden neighbors and hidden functions from other seeds |
+| `closingOf` | [main.ts:926](../src/webview/main.ts#L926) | via `setSide` | chooses side closed by arrowhead |
+| `isolateCalls`, `isolate`, `hide` | [main.ts:961](../src/webview/main.ts#L961) | `hidden` | keeps given functions (and path from seeds); hides the rest, seeds excepted |
 | `dragUnit` | [main.ts:1366](../src/webview/main.ts#L1366) | `offset` or `lock` | drop: cell delta, `settleDrop`, `moveUnit` per unit; anchor on a function that did not move |
 | `topUnits` | [main.ts:1357](../src/webview/main.ts#L1357) | - | units a multi-selection drag moves: each selected function with its tree, once |
-| `settleDrop` | [main.ts:1475](../src/webview/main.ts#L1475) | - | drop repulsion: tries cells along the drag, then sideways, ≤ 12 cells or 1.5 s |
-| `moveUnit` | [main.ts:1427](../src/webview/main.ts#L1427) | `offset[unit]` or `lock[unit]` | adds the move to the lock when locked, else to the stored move (`offset`) |
-| `lockUnit`, `unlockUnit` | [main.ts:1499](../src/webview/main.ts#L1499) | `lock`, `offset` | lock: the anchor cell becomes absolute; unlock: the move from the computed place |
-| `moveSibling` | [main.ts:1754](../src/webview/main.ts#L1754) | `sibling` | swaps the focused function with its neighbor under one tree parent |
-| `collapseInnermost` | [main.ts:1766](../src/webview/main.ts#L1766) | `collapsed` | collapses the innermost container not collapsed yet |
+| `settleDrop` | [main.ts:1475](../src/webview/main.ts#L1475) | - | drop repulsion: tries cells along drag, then sideways, ≤ 12 cells or 1.5 s |
+| `moveUnit` | [main.ts:1427](../src/webview/main.ts#L1427) | `offset[unit]` or `lock[unit]` | adds move to lock when locked, else to stored move (`offset`) |
+| `lockUnit`, `unlockUnit` | [main.ts:1499](../src/webview/main.ts#L1499) | `lock`, `offset` | lock: anchor cell becomes absolute; unlock: move from computed place |
+| `moveSibling` | [main.ts:1754](../src/webview/main.ts#L1754) | `sibling` | swaps focused function with its neighbor under one tree parent |
+| `collapseInnermost` | [main.ts:1766](../src/webview/main.ts#L1766) | `collapsed` | collapses open innermost container |
 | `setArrange`, `setDepth` | [main.ts:1858](../src/webview/main.ts#L1858) | `arrange`, `open`, `depthUp`, `depthDown` | switches one layer at a time ⇄ full, keeping what is on screen; call depths per side |
-| `runCmd` | [main.ts:1544](../src/webview/main.ts#L1544) | per case | command dispatch: the cases below |
-| `runCmd: 'remove'` | [main.ts:1606](../src/webview/main.ts#L1606) | `cut` or `hidden` | cuts selected calls (one layer at a time), else hides the selection |
+| `runCmd` | [main.ts:1544](../src/webview/main.ts#L1544) | per case | command dispatch: cases below |
+| `runCmd: 'remove'` | [main.ts:1606](../src/webview/main.ts#L1606) | `cut` or `hidden` | cuts selected calls (one layer at a time), else hides selection |
 | `runCmd: 'showAll'` | [main.ts:1592](../src/webview/main.ts#L1592) | `hidden`, `cut`, `collapsed` | shows everything hidden, removed or collapsed |
-| `runCmd: 'resetView'` | [main.ts:1569](../src/webview/main.ts#L1569) | most fields | back to the seeds: no hidden, collapsed, moves, locks, grouping |
+| `runCmd: 'resetView'` | [main.ts:1569](../src/webview/main.ts#L1569) | most fields | back to seeds: no hidden, collapsed, moves, locks, grouping |
 | `runCmd: 'resetLayout'` | [main.ts:1591](../src/webview/main.ts#L1591) | `offset`, `lock`, `sibling`, `straight` | every computed place again |
-| `runCmd: 'rearrangeSelection'`, `'rearrange'` | [main.ts:1680](../src/webview/main.ts#L1680) | `offset`, `lock` | the selected units (or all unlocked) back to their computed place |
-| `runCmd: 'makeSeed'`, `'removeSeed'` | [main.ts:1659](../src/webview/main.ts#L1659) | `seeds`, `joins` | adds a joined seed (`joins`: closed, its call paths to the other seeds drawn) or drops a seed; the host asks along both directions to the view's depth |
+| `runCmd: 'rearrangeSelection'`, `'rearrange'` | [main.ts:1680](../src/webview/main.ts#L1680) | `offset`, `lock` | selected units (or all unlocked) back to their computed place |
+| `runCmd: 'makeSeed'`, `'removeSeed'` | [main.ts:1659](../src/webview/main.ts#L1659) | `seeds`, `joins` | adds a joined seed (`joins`: closed, call paths to other seeds) or drops a seed; host asks along both directions to view's max depth |
 | `runCmd: 'expandAll'` | [main.ts:1691](../src/webview/main.ts#L1691) | `collapsed` | expands every collapsed container |
-| `dropMovesWithin` | [viewdoc.ts:33](../src/core/viewdoc.ts#L33) | `offset`, `lock` | drops the moves and locks inside a container whose grouping changes (group, ungroup, reset grouping) |
-| `afterRender`: adopt | [main.ts:732](../src/webview/main.ts#L732) | `offset` | move handover: the new parent of a moved function takes its move (h34) |
-| `afterRender`: settle | [main.ts:743](../src/webview/main.ts#L743) | `offset` | saves the moves settle drew with, ≤ 3 saves in a row (h35) |
-| `anchorAt`, `render` | [main.ts:839](../src/webview/main.ts#L839) | - | no view change: pans so the function acted on keeps its screen spot (h30, h31) |
-| host `Session.update`, `write` | [editor.ts:131](../src/host/editor.ts#L131) | any | replaces the document text (host commands, language server data) |
-| host `collapse`, `expandContainer`, `move`, group commands | [commands.ts:454](../src/host/commands.ts#L454) | `collapsed`, `sibling`, `group`, `ungroup` | context menu changes made on the host |
-| host `Session.revalidate`, `expand`, `ask` | [editor.ts:515](../src/host/editor.ts#L515) | `graph`, `explored` | new calls from the language server: new functions appear where their sides are open |
+| `dropMovesWithin` | [viewdoc.ts:33](../src/core/viewdoc.ts#L33) | `offset`, `lock` | drops moves and locks inside a container whose grouping changes (group, ungroup, reset grouping) |
+| `afterRender`: adopt | [main.ts:732](../src/webview/main.ts#L732) | `offset` | move handover: new parent of a moved function inherits move (h34) |
+| `afterRender`: settle | [main.ts:743](../src/webview/main.ts#L743) | `offset` | saves moves settle drew with, ≤ 3 saves in a row (h35) |
+| `anchorAt`, `render` | [main.ts:839](../src/webview/main.ts#L839) | - | no view change: pans to keep function on screen spot (h30, h31) |
+| host `Session.update`, `write` | [editor.ts:131](../src/host/editor.ts#L131) | any | replaces document text (host commands, language server data) |
+| host `collapse`, `expandContainer`, `move`, group commands | [commands.ts:454](../src/host/commands.ts#L454) | `collapsed`, `sibling`, `group`, `ungroup` | context menu changes made on host |
+| host `Session.revalidate`, `expand`, `ask` | [editor.ts:515](../src/host/editor.ts#L515) | `graph`, `explored` | new calls from language server: new functions appear where their sides are open |
 
 ## 3. Layout
 
-In pipeline order; positions depend on the view document only.
+In pipeline order; positions depend on view document only.
 
 | function | code | what it does | rules |
 |---|---|---|---|
-| `buildScene` | [scene.ts:159](../src/core/scene.ts#L159) | the pipeline below, run on every redraw |  |
+| `buildScene` | [scene.ts:159](../src/core/scene.ts#L159) | pipeline run on every redraw |  |
 | `excludedKeys`, `quotient` | [scene.ts:106](../src/core/scene.ts#L106) | drops excluded and hidden functions; a collapsed container stands for its members |  |
 | `revealView` → `reveal` / `revealDepth` | [scene.ts:434](../src/core/scene.ts#L434) | what is on screen: open sides (one layer at a time) or call depths (full) | [h01](heuristics.md#h01_first_revealer), [h02](heuristics.md#h02_call_depth_by_path) |
-| `seedsIn` | [scene.ts:398](../src/core/scene.ts#L398) | the function standing for each seed (itself or its collapsed group) |  |
+| `seedsIn` | [scene.ts:398](../src/core/scene.ts#L398) | function standing for each seed (itself or its collapsed group) |  |
 | `boxTree` | [boxes.ts:45](../src/core/boxes.ts#L45) | groups and their order | [h03](heuristics.md#h03_box_order) |
 | `sortKeyOf` | [scene.ts:90](../src/core/scene.ts#L90) | tie order: path, definition line, key | [h04](heuristics.md#h04_sort_key) |
 | `layout` | [layout.ts:80](../src/core/layout.ts#L80) | rows of one block: root order, child order, parents, exit rows, trunk columns | [h06](heuristics.md#h06_root_order)–[h12](heuristics.md#h12_lane_packing) |
-| `place` → `placeBox` | [place.ts:277](../src/core/place.ts#L277) | the block and subgroups of a group: order, column, row; unmoved groups slide below earlier ones | [h16](heuristics.md#h16_item_order)–[h20](heuristics.md#h20_unmoved_box_descent) |
+| `place` → `placeBox` | [place.ts:277](../src/core/place.ts#L277) | block and subgroups: order, column, row; unmoved groups slide below earlier ones | [h16](heuristics.md#h16_item_order)–[h20](heuristics.md#h20_unmoved_box_descent) |
 | `placeBlock` | [place.ts:123](../src/core/place.ts#L123) | one block: caller alignment, rows only down, descent, moves and locks per function | [h13](heuristics.md#h13_caller_alignment)–[h15](heuristics.md#h15_block_descent), [h21](heuristics.md#h21_moved_function_descent) |
-| frames | [place.ts:452](../src/core/place.ts#L452) | frame extents (tight or keeping the computed corner) | [h22](heuristics.md#h22_frame_extent) |
-| `settleMoved` | [settle.ts:47](../src/core/settle.ts#L47) | moved units on other content go to the nearest clear spot, least displacement first, ≤ 3 rounds | [h23](heuristics.md#h23_settle) |
-| `buildGrid` | [grid.ts:140](../src/core/grid.ts#L140) | draws the calls (section 4) | [h24](heuristics.md#h24_tree_lines_first)–[h29](heuristics.md#h29_route_cost) |
+| frames | [place.ts:452](../src/core/place.ts#L452) | frame extents (tight or keeping computed corner) | [h22](heuristics.md#h22_frame_extent) |
+| `settleMoved` | [settle.ts:47](../src/core/settle.ts#L47) | moved units on other content go to nearest clear spot, least displacement first, ≤ 3 rounds | [h23](heuristics.md#h23_settle) |
+| `buildGrid` | [grid.ts:140](../src/core/grid.ts#L140) | draws calls (section 4) | [h24](heuristics.md#h24_tree_lines_first)–[h29](heuristics.md#h29_route_cost) |
 
-## 4. Drawing one call
+## 4. Drawing call
 
 <pre>
 call u → v in the data (graph.edges)
 ├── u or v in an excluded folder, external, standard library ──────────► not drawn, no marker         <a href="../src/core/scene.ts#L106">scene.ts:106</a>
 ├── u or v hidden, or the call cut (removed) ──────────────────────────► not drawn; <code>>></code> or <code>└─>></code> on the end shown   <a href="../src/core/scene.ts#L54">scene.ts:54</a>
-├── u and v in one collapsed container ─────────────────────────────────► counted on the container (tooltip: internal calls)   <a href="../src/core/quotient.ts#L51">quotient.ts:51</a>
-├── u or v in a collapsed container ────────────────────────────────────► drawn from or to the collapsed group
-├── an end not revealed (side closed, past the call depth) ─────────────► not drawn; marker on the end shown   <a href="../src/core/reveal.ts#L44">reveal.ts:44</a>
-├── u = v, or v above u in the same chain of one block ─────────────────► <code>↻</code>, <code>↻ v()</code> after u's label, no line   <a href="../src/core/layout.ts#L224">layout.ts:224</a>
+├── u and v in one collapsed container ─────────────────────────────────► counted on container (tooltip: internal calls)   <a href="../src/core/quotient.ts#L51">quotient.ts:51</a>
+├── u or v in a collapsed container ────────────────────────────────────► drawn from or to collapsed group
+├── an end not revealed (side closed, past call depth) ─────────────► not drawn; marker on end shown   <a href="../src/core/reveal.ts#L44">reveal.ts:44</a>
+├── u = v, or v above u in the same chain of a block ─────────────────► <code>↻</code>, <code>↻ v()</code> after u's label, no line   <a href="../src/core/layout.ts#L224">layout.ts:224</a>
 └── both ends placed
-    ├── u is v's parent, one block, one shift ──────────────────────────► branch <code>└─></code> on u's stem (net t:u)   <a href="../src/core/grid.ts#L373">grid.ts:373</a>
-    ├── v takes calls through a trunk (callers in the block)
-    │   ├── every caller and v share one shift, the trunk column clear ─► trunk <code>┌──┘ └─></code> or <code>&lt;──┘</code> (net l:v)   <a href="../src/core/grid.ts#L374">grid.ts:374</a>
+    ├── u is v's parent, block, shift ──────────────────────────► branch <code>└─></code> on u's stem (net t:u)   <a href="../src/core/grid.ts#L373">grid.ts:373</a>
+    ├── v takes calls through a trunk (callers in block)
+    │   ├── every caller and v share shift, trunk column clear ─► trunk <code>┌──┘ └─></code> or <code>&lt;──┘</code> (net l:v)   <a href="../src/core/grid.ts#L374">grid.ts:374</a>
     │   └── otherwise ────────────────────────────────────────────────► path search
     └── path search (A*), in search order: straightened, then callers top to bottom (h25, row)   <a href="../src/core/grid.ts#L440">grid.ts:440</a>
         ├── arrival side, decided per called before path search   <a href="../src/core/grid.ts#L469">grid.ts:469</a>
@@ -184,33 +184,30 @@ call u → v in the data (graph.edges)
             └── no route in 400 000 steps ────────────────────────────► dashed fallback L with its arrowhead   <a href="../src/core/grid.ts#L584">grid.ts:584</a>
 </pre>
 
-Nets: `t:<parent>` holds a parent's stem and branches, `l:<target>` the trunk of one function: every call into it (trunk columns, searched paths, the arrival). Searched calls join the trunk of their called (cost `bundle`, 0.3).
+Nets: `t:<parent>`, parent's stem and branches, `l:<target>` function trunk: calls into (trunk columns, searched paths, arrival). Searched calls join called trunk (cost `bundle`, 0.3).
 
 ## 5. Dragging a function or a group
 
-Three mechanisms move the rest of the picture after a drop, in this order: placement (positions from the stored moves), settle (moved units that collide go to the nearest clear place) and the pan (the still function keeps its spot on screen). Content never moved is not relocated to make room, except that an unmoved group slides below an earlier sibling that is locked or stretched by moves inside it.
+Three mechanisms move canvas elements after a drop: 1. placement (positions from stored moves), 2. settle (moved units that collide go to the nearest clear place) and 3. pan (acommodates canvas to function focused on). Other content remains in place except when a moved group slides below an earlier locked or resized sibling.
 
 <pre>
-drop: pointer delta in whole cells; zero cells: nothing   <a href="../src/webview/main.ts#L1407">main.ts:1407</a>
-├── 1. units: a group with its content (selection ignored); a function with the functions hanging under it, or every selected
-│      function with those under it, once each, when one of several selected, or the anchor of Select Callers / Called, is dragged   <a href="../src/webview/main.ts#L1381">main.ts:1381</a>
-├── 2. drop spot: as dropped when no call loses its route and the dropped labels collide with nothing; else the
-│      nearest such spot up to 12 cells along the drag or sideways (1.5 s); else as dropped   <a href="../src/webview/main.ts#L1475">main.ts:1475</a>
-├── 3. stored: a locked unit moves its lock, any other its move   <a href="../src/webview/main.ts#L1427">main.ts:1427</a>
-├── 4. placement: what was not moved keeps its computed place
-│   ├── a moved function lands at its computed place + move, with the functions under it   <a href="../src/core/place.ts#L204">place.ts:204</a>
+drop: pointer delta in cells; zero cells: nothing   <a href="../src/webview/main.ts#L1407">main.ts:1407</a>
+├── 1. units: group + content; function(s) with children, or anchor of Selected tree element <a href="../src/webview/main.ts#L1381">main.ts:1381</a>
+├── 2. drop spot: if routes change or node collisions appear, nearest free spot on a 12 cell radius <a href="../src/webview/main.ts#L1475">main.ts:1475</a>
+├── 3. stored: node move or lock spot   <a href="../src/webview/main.ts#L1427">main.ts:1427</a>
+├── 4. placement: computed place on unvoed functions
+│   ├── moved functions displace children   <a href="../src/core/place.ts#L204">place.ts:204</a>
 │   │   └── labels within 2 cells of another label of its group on the row ─────► slides down until clear   <a href="../src/core/place.ts#L230">place.ts:230</a>
-│   ├── a moved group: placed as unmoved, then shifted whole by its move; a locked one onto its cell   <a href="../src/core/place.ts#L388">place.ts:388</a>
+│   ├── a moved group: shifted whole by move if unlocked  <a href="../src/core/place.ts#L388">place.ts:388</a>
 │   ├── a sibling placed later (order: locked first, then calling order)   <a href="../src/core/place.ts#L307">place.ts:307</a>
 │   │   ├── after a group moved by a drag: counts it at its unmoved place ─────► stays   <a href="../src/core/place.ts#L376">place.ts:376</a>
 │   │   └── after a locked group, or one stretched by moves inside it ─────────► slides below it   <a href="../src/core/place.ts#L431">place.ts:431</a>
-│   ├── frames grow to hold moved content (Tight groups: fit it on all sides) ────► later siblings of the
-│   │   enclosing group may slide below it   <a href="../src/core/place.ts#L452">place.ts:452</a>
-│   └── blank margin, or content above row 0 or left of column 0 ──────────────► whole picture shifts to 0, 0   <a href="../src/core/place.ts#L536">place.ts:536</a>
-├── 5. settle, up to 3 rounds in every redraw: moved, unlocked units that collide (on content, or a frame
+│   ├── frames grow to hold moved content (Tight groups: fit it on all sides) ────► later group siblings slide below   <a href="../src/core/place.ts#L452">place.ts:452</a>
+│   └── blank margin, or content above row 0 or left of column 0 ──────────────►  picture shifts to 0, 0   <a href="../src/core/place.ts#L536">place.ts:536</a>
+├── 5. settle, up to 3 rounds per redraw: moved, unlocked units that collide (on content, or a frame
 │      touching another frame with no free row or column between) move to the nearest clear spot, the least
-│      displacement (distance × labels) first; unmoved and locked units never move here   <a href="../src/core/settle.ts#L47">settle.ts:47</a>
-└── 6. the view saves the settled moves (at most 3 saves in a row) and pans so the still function keeps its spot   <a href="../src/webview/main.ts#L722">main.ts:722</a>
+│      displacement (distance × labels) first; unmoved and locked units ignored   <a href="../src/core/settle.ts#L47">settle.ts:47</a>
+└── 6. view saves settled moves (at most 3 saves per row) and pans  <a href="../src/webview/main.ts#L722">main.ts:722</a>
 </pre>
 
 | condition | code | effect |
@@ -239,7 +236,7 @@ drop: pointer delta in whole cells; zero cells: nothing   <a href="../src/webvie
 | save and pan | [main.ts:722](../src/webview/main.ts#L722) | the settled moves become the view's moves (at most 3 saves in a row); render pans to the still function |
 
 Consequences:
-- A group dropped onto unmoved content: the content stays; when the dropped group collides, settle moves it, or another moved unit when that displaces fewer labels.
+- A group dropped onto unmoved content: content stays. If dropped group collides, the one moving fewest labels relocates during settle.
 - A group dropped onto something moved earlier: settle moves whichever of the two displaces fewer labels.
 - A function dragged far down or right: its group's frame stretches to hold it, and later siblings of that group in the same parent slide below the stretched frame; the remaining source of large vertical moves.
 - Drop repulsion (step 2) seldom changes the drop: each probe redraw settles already, so the dropped spot tests clear.
