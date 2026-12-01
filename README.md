@@ -28,7 +28,7 @@ Generates JSON graph interpreted by gaffy viewer. Default unsaved, `gaffy.autoSa
 
 ## TODO:
 * **Not published yet as vscode extension because...**
-MS appears to think that I am not human. Perhaps I need an ai assisstant to pass the stupid human check. The quip is no joke.stupid human check
+MS appears to think that I am not human. Perhaps I need an ai assisstant to pass the stupid human check. The quip is no joke.
 * npm web version
 * link to commits ( currently only file on disk )
 * execution trace
