@@ -14,8 +14,8 @@ import { StyleService } from './style';
 
 export function activate(ctx: vscode.ExtensionContext): void {
     const styles = new StyleService();
-    const provider = new LspProvider(() => vscode.workspace.getConfiguration('gaffy').get<boolean>('includeExternal') ?? false, ctx.extensionUri.fsPath,
-        ctx.globalStorageUri.fsPath);
+    const provider = new LspProvider(() => vscode.workspace.getConfiguration('gaffy').get<boolean>('includeExternal') ?? false, ctx.extensionUri.fsPath);
+    lean = provider.lean;
     const editor = new GaffyEditor(ctx, styles, provider);
     ctx.subscriptions.push(
         styles,
@@ -26,7 +26,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
     );
     registerCommands(ctx, editor);
     // Lean records arrived (host/leanworker.ts): views holding declarations of that package ask again (status, checked uses)
-    ctx.subscriptions.push(provider.lean, provider.lean.onDidChange((root) => {
+    ctx.subscriptions.push(provider.lean.onDidChange((root) => {
         const inRoot = (uri?: string) => !!uri && vscode.Uri.parse(uri).fsPath.startsWith(root);
         for (const s of new Set(editor.sessions.values())) {
             let nodes;
@@ -108,4 +108,9 @@ export function activate(ctx: vscode.ExtensionContext): void {
     );
 }
 
-export function deactivate(): void {}
+/** Lean provider of the session: stopped at deactivation, its changed records written first (VS Code waits). */
+let lean: { dispose(): Promise<void> } | undefined;
+
+export function deactivate(): Promise<void> | undefined {
+    return lean?.dispose();
+}

@@ -75,16 +75,16 @@ export class LeanProvider {
     readonly onDidChange = this.changed.event;
     private work: LeanWork;
 
-    /** `sharedRoot`: folder of the shared store of other packages' statements (extension global storage). */
-    constructor(private extensionPath: string | undefined, private includeExternal: () => boolean, sharedRoot?: string) {
-        this.work = new LeanWork({ lake: () => this.lake(), script: (tc) => this.workerScript(tc), warn: (id, t) => this.warnOnce(id, t), sharedRoot });
+    constructor(private extensionPath: string | undefined, private includeExternal: () => boolean) {
+        this.work = new LeanWork({ lake: () => this.lake(), script: (tc) => this.workerScript(tc), warn: (id, t) => this.warnOnce(id, t) });
         this.work.onDidChange((root) => {
             for (const p of this.pkgs.values()) void p.then((pkg) => { if (pkg?.root === root) pkg.kernelUsers = undefined; });
             this.changed.fire(root);
         });
     }
 
-    dispose(): void { this.work.dispose(); }
+    /** Stops the Lean worker; ends when changed records are written. */
+    dispose(): Promise<void> { return this.work.dispose(); }
 
     static isLean(uri: vscode.Uri): boolean { return uri.path.toLowerCase().endsWith('.lean'); }
     static isKey(key: NodeKey): boolean { return key.startsWith('lean:'); }

@@ -36,6 +36,18 @@ describe('extendGraph merge', () => {
         expect(r.explored[root]).toBe('both');
     });
 
+    it('an additive pair (asked again after external code was turned on) keeps its stored calls and adds the new ones', async () => {
+        const ext = k('site/torch:relu');
+        const answer = [{ from: root, to: ext, line: 1 }];
+        const nodes = { ...doc.graph.nodes, [ext]: { ...doc.graph.nodes[root], key: ext, name: 'relu', qual: 'relu', external: true } };
+        const d = { ...doc, graph: { ...doc.graph, nodes } };
+        const r = await extendGraph(provider({ [`out:${root}`]: answer }), d, [{ key: root, dir: 'out' }], { mode: 'fresh', additive: () => true });
+        expect(calls(r.graph.edges, root)).toEqual([...before, ext].sort());
+        // without: the answer replaces the stored calls
+        const plain = await extendGraph(provider({ [`out:${root}`]: answer }), d, [{ key: root, dir: 'out' }], { mode: 'fresh' });
+        expect(calls(plain.graph.edges, root)).toEqual([ext]);
+    });
+
     it('does not record an unanswered direction as explored', async () => {
         const d = { ...doc, explored: {} };
         const r = await extendGraph(provider({}), d, [{ key: root, dir: 'in' }], { mode: 'fresh' });

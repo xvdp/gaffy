@@ -203,7 +203,6 @@ export function pathsThrough(vg: VGraph, from: NodeKey, to: readonly NodeKey[], 
     return out;
 }
 
-/** `rev` plus `keys` as pinned vertices: visible, both sides allowed, level 0, no opener. */
 /** Adds the vertices of `extra` missing from `rev`, with their opener, allowed sides and level. */
 export function mergeReveal(rev: Reveal, extra: Reveal): Reveal {
     for (const k of extra.order) {
@@ -216,6 +215,7 @@ export function mergeReveal(rev: Reveal, extra: Reveal): Reveal {
     return rev;
 }
 
+/** `rev` plus `keys` as pinned vertices: visible, both sides allowed, level 0, no opener. */
 export function withPinned(rev: Reveal, keys: Iterable<NodeKey>): Reveal {
     for (const k of keys) {
         if (rev.visible.has(k)) continue;

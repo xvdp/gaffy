@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    emptyKernel, externalFileText, lineRecord, mergeRecord, moduleFileText, parseExternalFile, parseModuleFile, parseSharedFile, putRecord,
-    sharedFileText, statusOfRecord, usesOf,
+    emptyKernel, externalFileText, lineRecord, mergeRecord, moduleFileText, parseExternalFile, parseModuleFile, putRecord, usesOf,
 } from '../src/core/leanstore';
 
 describe('Lean record store', () => {
@@ -13,15 +12,12 @@ describe('Lean record store', () => {
         expect(lineRecord({ t: 'done', id: 3 })).toBeUndefined();
     });
 
-    it('merges records field by field; status once the axioms are known', () => {
+    it('merges records field by field: constant first, axioms later', () => {
         const m = new Map();
         mergeRecord(m, 'Moo.doo', { kind: 0, module: 'Moo.Base', flags: 0, line: 3 });
-        expect(statusOfRecord(m.get('Moo.doo'))).toBeUndefined();
+        expect(m.get('Moo.doo').axioms).toBeUndefined();
         mergeRecord(m, 'Moo.doo', { axioms: ['propext', 'Classical.choice'], sorry: false });
-        expect(m.get('Moo.doo')).toMatchObject({ kind: 0, module: 'Moo.Base', line: 3 });
-        expect(statusOfRecord(m.get('Moo.doo'))).toBe('proved');
-        mergeRecord(m, 'Moo.ax', { kind: 0, axioms: ['Moo.myAxiom'] });
-        expect(statusOfRecord(m.get('Moo.ax'))).toBe('axiom');
+        expect(m.get('Moo.doo')).toMatchObject({ kind: 0, module: 'Moo.Base', line: 3, axioms: ['propext', 'Classical.choice'], sorry: false });
     });
 
     it('kernel data filled as records arrive: constants first, axioms later; uses split by package', () => {
@@ -37,15 +33,13 @@ describe('Lean record store', () => {
         expect(usesOf(r, (m) => m.startsWith('Moo.'), k)).toEqual({ own: ['Moo.doo'], other: ['Lib.magoo'] });
     });
 
-    it('files round trip: own module, external constants, shared statements', () => {
+    it('files round trip: own module, external constants with statements', () => {
         const records = new Map([['Moo.shoo', { kind: 0, module: 'Moo.Base', flags: 0, line: 9, type: ['Moo.doo'], value: [], tex: 't', en: 'e', named: [], doc: 'd', axioms: ['propext'], sorry: false }]]);
         const own = parseModuleFile(moduleFileText({ module: 'Moo.Base', fp: '10:20', script: 'h', status: 's', decls: ['Moo.shoo'], records }))!;
         expect(own.records.get('Moo.shoo')).toEqual(records.get('Moo.shoo'));
         expect(own.decls).toEqual(['Moo.shoo']);
-        const ext = parseExternalFile(externalFileText({ fp: 'f', records: new Map([['Lib.magoo', { kind: 0, module: 'Lib.Core', flags: 0, line: 1, axioms: [] }]]) }))!;
-        expect(ext.records.get('Lib.magoo')!.axioms).toEqual([]);
-        const sh = parseSharedFile(sharedFileText({ module: 'Lib.Core', script: 'h', records: new Map([['Lib.magoo', { kind: 0, module: 'Lib.Core', flags: 0, line: 1, tex: 'm' }]]) }))!;
-        expect(sh.records.get('Lib.magoo')!.tex).toBe('m');
-        expect(parseModuleFile('{"gaffy": "lean-shared", "format": 1, "module": "X"}')).toBeUndefined();
+        const ext = parseExternalFile(externalFileText({ fp: 'f', records: new Map([['Lib.magoo', { kind: 0, module: 'Lib.Core', flags: 0, line: 1, tex: 'm', axioms: [] }]]) }))!;
+        expect(ext.records.get('Lib.magoo')).toMatchObject({ tex: 'm', axioms: [] });
+        expect(parseModuleFile('{"gaffy": "lean-external", "format": 1, "module": "X"}')).toBeUndefined();
     });
 });

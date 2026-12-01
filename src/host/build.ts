@@ -54,7 +54,9 @@ export interface Extension {
 export async function extendGraph(
     p: LspProvider, doc: ViewDoc, queries: Pair[],
     opts: { cache?: CallCache; mode: BuildMode; token?: vscode.CancellationToken;
-        progress?: (p: BuildProgress) => void; maxNodes?: number; doubted?: Map<string, number>; external?: boolean },
+        progress?: (p: BuildProgress) => void; maxNodes?: number; doubted?: Map<string, number>; external?: boolean;
+        /** Pairs whose answer adds calls only, stored calls kept (asked again because external code was turned on). */
+        additive?: (key: NodeKey, dir: Dir) => boolean },
 ): Promise<Extension> {
     const nodes: Record<NodeKey, GNode> = { ...doc.graph.nodes };
     let edges = doc.graph.edges.slice();
@@ -113,8 +115,10 @@ export async function extendGraph(
         asked++;
         const now = new Set(es.map((e) => `${e.from}\u0000${e.to}`));
         const before = new Map(edges.filter(mine).map((e) => [`${e.from}\u0000${e.to}`, e]));
-        // the pair's calls missing from the answer stay when the other pair reported them, as the other pair's only
-        const kept = [...before.values()].filter((e) => !now.has(`${e.from}\u0000${e.to}`) && otherSaw(e)).map((e) => ({ ...e, seen: other }));
+        // the pair's calls missing from the answer stay when the other pair reported them, as the other pair's only;
+        // an additive pair keeps every stored call
+        const add = opts.additive?.(key, dir) ?? false;
+        const kept = [...before.values()].filter((e) => !now.has(`${e.from}\u0000${e.to}`) && (add || otherSaw(e))).map((e) => (add ? e : { ...e, seen: other }));
         const saw = (e: GEdge): GEdge['seen'] => { const b = before.get(`${e.from}\u0000${e.to}`); return b && otherSaw(b) ? 'both' : dir; };
         edges = edges.filter((e) => !mine(e)).concat(kept, es.map((e) => ({ ...e, seen: saw(e) })));
         mark(key, dir);

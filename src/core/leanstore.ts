@@ -7,12 +7,11 @@
  *                module of the package; `fp`: the module's .olean (size:mtime), `script`: worker script hash (LaTeX),
  *                `status`: package fingerprint the axioms were computed under, `decls`: the module's declarations
  *                (all records present: module complete)
- *   external     `{gaffy: 'lean-external', format: 1, fp, records}`: constants of other packages the package uses:
- *                kind, module, flags, line, axioms; `fp`: lake-manifest.json and toolchain
- *   shared       `{gaffy: 'lean-shared', format: 1, module, script, decls?, records}`: statements of a module of another
- *                package (Mathlib, ...), shared by every project on that package version
+ *   external     `{gaffy: 'lean-external', format: 1, fp, records}`: constants of other packages (Mathlib, Lean core)
+ *                the package's declarations use: kind, module, flags, line, statement, axioms; `fp`: toolchain,
+ *                lake-manifest.json and worker script
  */
-import { FLAG, KernelData, STANDARD_AXIOMS, userName } from './lean';
+import { FLAG, KernelData, userName } from './lean';
 
 /** One constant: what the worker reported. Uses only for the package's own declarations. */
 export interface LeanRecord {
@@ -32,7 +31,6 @@ export interface LeanRecord {
 
 export interface ModuleFile { module: string; fp: string; script: string; status: string; decls?: string[]; records: Map<string, LeanRecord> }
 export interface ExternalFile { fp: string; records: Map<string, LeanRecord> }
-export interface SharedFile { module: string; script: string; decls?: string[]; records: Map<string, LeanRecord> }
 
 // ---- worker lines ------------------------------------------------------------------------------------------------
 
@@ -123,15 +121,6 @@ export function mergeRecord(m: Map<string, LeanRecord>, name: string, r: Partial
     return next;
 }
 
-/** Status of a constant from its axioms: `undefined` until computed. */
-export function statusOfRecord(r: Pick<LeanRecord, 'kind' | 'axioms' | 'sorry'>): 'proved' | 'sorry' | 'depends' | 'axiom' | undefined {
-    if (!r.axioms) return undefined;
-    if (r.sorry) return 'sorry';
-    if (r.axioms.includes('sorryAx')) return 'depends';
-    if (r.axioms.some((a) => !STANDARD_AXIOMS.has(a))) return 'axiom';
-    return r.kind === 0 ? 'proved' : undefined;
-}
-
 /** Constants a statement pass of the package's own declaration names for the next stage: own ones, others. */
 export function usesOf(r: LeanRecord, own: (module: string) => boolean, k: KernelData): { own: string[]; other: string[] } {
     const out = { own: [] as string[], other: [] as string[] };
@@ -189,14 +178,4 @@ export function parseExternalFile(text: string): ExternalFile | undefined {
     const j = JSON.parse(text) as Record<string, unknown>;
     if (j.gaffy !== 'lean-external' || j.format !== 1) return undefined;
     return { fp: str(j.fp) ?? '', records: recordsIn(j.records) };
-}
-
-export function sharedFileText(f: SharedFile): string {
-    return JSON.stringify({ gaffy: 'lean-shared', format: 1, module: f.module, script: f.script, decls: f.decls, records: recordsOut(f.records) });
-}
-
-export function parseSharedFile(text: string): SharedFile | undefined {
-    const j = JSON.parse(text) as Record<string, unknown>;
-    if (j.gaffy !== 'lean-shared' || j.format !== 1 || typeof j.module !== 'string') return undefined;
-    return { module: j.module, script: str(j.script) ?? '', decls: declsIn(j.decls), records: recordsIn(j.records) };
 }

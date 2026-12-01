@@ -240,7 +240,10 @@ export class Session {
         const o = this.opts();
         await o.cache.ready();
         const r = await viewScope.run({ external: o.external, lean: this.doc().view.lean ?? 'written' }, () => extendGraph(this.host.provider, this.doc(), qs, { ...o, maxNodes: capped ? o.maxNodes : undefined, mode, token, doubted: this.doubted,
+            additive: (k, d) => this.additive.has(`${d}:${k}`),
             progress: (q) => show(`${label} · ${q.definitions} definitions · ${q.requests} language-server requests · ${q.cached} cached`) }));
+        // pairs answered: replace semantics again
+        for (const q of qs) if (!r.unresolved.some((u) => u.key === q.key && u.dir === q.dir) && r.explored[q.key]) this.additive.delete(id(q));
         // frozen meanwhile (Ctrl+Z past Unfreeze): answers dropped
         if (this.fixed) return undefined;
         const now = this.doc();
@@ -263,6 +266,8 @@ export class Session {
 
     // limits warned once per view and session: `<dir>:<key>` cut at MAX_CALLS; `maxNodes`
     private warned = new Set<string>();
+    /** `<dir>:<key>` asked again because external code was turned on: the answer adds calls, stored calls kept. */
+    private additive = new Set<string>();
 
     /** Warns of answers cut at MAX_CALLS and calls lists skipped at `maxNodes`. */
     private limits(r: Extension): void {
@@ -494,9 +499,10 @@ export class Session {
      * Stable views; progressive, non-destructive. Explored pairs: cached answers (cache drops changed files).
      * Uncached: visible => re-asked in background; others => unmarked, stored calls kept until a side opens onto
      * them. Then on-screen neighbors. `force`: visible pairs from the server, other cached answers dropped.
+     * `widen` (external code turned on, with `force`): every explored pair's next answer adds calls only.
      * Unchanged since save => no server request.
      */
-    revalidate(force = false): Promise<void> {
+    revalidate(force = false, widen = false): Promise<void> {
         if (this.fixed) return Promise.resolve();
         return this.enqueue(async () => {
             let doc = this.doc();
@@ -506,6 +512,7 @@ export class Session {
             const vis = new Set(visibleOf(doc, this.opts().exclude, this.opts().outside));
             const pairs = Object.entries(doc.explored ?? {}).flatMap(([key, d]) =>
                 (d === 'both' ? ['in', 'out'] as const : [d as 'in' | 'out']).map((dir) => ({ key, dir })));
+            if (widen) for (const q of pairs) this.additive.add(id(q));
             const shown = pairs.filter((q) => vis.has(q.key));
             const rest = pairs.filter((q) => !vis.has(q.key));
             if (force) for (const q of rest) o.cache.drop(q.key, q.dir);
@@ -537,10 +544,13 @@ export class Session {
         });
     }
 
-    /** `revalidate` after an optional change; `'revalidate'` re-asks on-screen pairs. */
-    async refresh(mutate?: (d: ViewDoc) => void, how: 'cached' | 'revalidate' = 'cached'): Promise<void> {
+    /**
+     * `revalidate` after an optional change; `'revalidate'` re-asks on-screen pairs; `'widen'` too, their answers adding
+     * calls only (external code turned on: nothing already in the graph drops).
+     */
+    async refresh(mutate?: (d: ViewDoc) => void, how: 'cached' | 'revalidate' | 'widen' = 'cached'): Promise<void> {
         if (mutate) { const d = this.doc(); mutate(d); await this.write(d); }
-        return this.revalidate(how === 'revalidate');
+        return this.revalidate(how !== 'cached', how === 'widen');
     }
 
     /** Applies a local change without querying the provider. */
@@ -668,9 +678,10 @@ export class GaffyEditor implements vscode.CustomTextEditorProvider {
                         const lean = s.doc().view.lean;
                         await s.write(parseDoc(m.text, s.name));
                         this.trace.written(document);
-                        // external code on: answers fetched without it asked again (on screen now, the rest when opened);
-                        // Lean uses switched (written, checked): every explored declaration asked again
-                        if ((!was && s.outside().external) || lean !== s.doc().view.lean) void s.refresh(undefined, 'revalidate');
+                        // Lean uses switched (written, checked): every explored declaration asked again; external code
+                        // on: answers fetched without it asked again (on screen now, the rest when opened), adding calls only
+                        if (lean !== s.doc().view.lean) void s.refresh(undefined, 'revalidate');
+                        else if (!was && s.outside().external) void s.refresh(undefined, 'widen');
                         else void s.ensure();
                     } else {
                         await this.onMessage(s, m);

@@ -2,14 +2,16 @@
  * Lean kernel data in the background (lean/v<x.y>/GaffyWorker.lean): one worker process at a time over all packages,
  * fed from a queue by stage:
  *   1. declarations on open graphs: statements (LaTeX, uses) first, then axioms (status),
- *   2. constants they use: the package's own (statements, axioms), other packages' (statements),
- *   3. the rest of the package, module by module (then callers come from the kernel data: `kernelComplete`),
- *   4. other packages (Mathlib, ...): statements only; setting gaffy.leanMathlib (default: when idle).
- * Files (core/leanstore.ts): own modules in <workspace>/.baggy/gaffy/cache/lean/<package>/<Module>.json, valid
- * while the module's .olean is unchanged (statements, uses) and the package's build is unchanged (axioms); constants
- * of other packages the package uses in .../<package>/external.json; their statements in the shared store
- * <global storage>/lean/<toolchain>/<package>@<rev>/<Module>.json, one copy per dependency version.
- * Memory: no worker while less than gaffy.leanMemoryGB is available to other programs; lower CPU priority.
+ *   2. constants they use: the package's own (statements, axioms), other packages' (statements, axioms),
+ *   3. the rest of the package, module by module (then callers come from the kernel data: `kernelComplete`).
+ * Records (core/leanstore.ts), in <workspace>/.baggy/gaffy/cache/lean/<package>/: one file per own module, valid
+ * while the module's .olean is unchanged (statements, uses) and the package's build is unchanged (axioms);
+ * `external.json`: the constants of other packages (Mathlib, Lean core) the package's declarations use, valid while
+ * toolchain, lake-manifest.json and script are unchanged. Nothing of the other packages beyond what the package uses.
+ * Files written atomically (temporary file, rename), one write at a time; temporary files left by an interrupted
+ * write are removed when the package's records are read.
+ * Memory: no new request while less than gaffy.leanMemoryGB is available to other programs (the worker's own memory
+ * counted as free); the worker stops below a quarter of it. Lower CPU priority.
  */
 import { ChildProcess, execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -20,8 +22,8 @@ import * as readline from 'node:readline';
 import * as vscode from 'vscode';
 import { KernelData, userName, validModule } from '../core/lean';
 import {
-    emptyKernel, ExternalFile, externalFileText, hasStatement, LeanRecord, lineRecord, mergeRecord, ModuleFile, moduleFileText,
-    parseExternalFile, parseModuleFile, parseSharedFile, putRecord, SharedFile, sharedFileText, usesOf,
+    emptyKernel, ExternalFile, externalFileText, hasStatement, lineRecord, LeanRecord, mergeRecord, ModuleFile, moduleFileText,
+    parseExternalFile, parseModuleFile, putRecord, usesOf,
 } from '../core/leanstore';
 import { noLinks } from './safefs';
 import { gaffyDir } from './style';
@@ -33,18 +35,13 @@ export interface WorkPkg {
     toolchain: string;
     build: string;
     own: Set<string>;
-    /** Module root component => package folder. */
-    roots: Map<string, string>;
     kernel?: KernelData;
     /** Every own module has its records: callers (incoming uses) from the kernel data. */
     kernelComplete?: boolean;
 }
 
-type Stage = 1 | 2 | 3 | 4;
-type Job =
-    | { pw: Pw; stage: Stage; cmd: 'S' | 'T' | 'A'; names: string[] }
-    | { pw: Pw; stage: 3 | 4; cmd: 'L'; module: string }
-    | { pw: Pw; stage: 4; cmd: 'M' };
+type Stage = 1 | 2 | 3;
+type Job = { pw: Pw; stage: Stage; cmd: 'S' | 'T' | 'A'; names: string[] } | { pw: Pw; stage: 3; cmd: 'L'; module: string };
 
 /** Work of one package. */
 interface Pw {
@@ -52,15 +49,11 @@ interface Pw {
     dir: string;
     fps: Map<string, string>;
     status: string;
-    extFp: string;
     files: Map<string, ModuleFile>;
     ext: ExternalFile;
     dirty: Set<string>;           // own modules; '' the external file
-    /** Dependency package folder => `<name>@<rev>` (lake-manifest.json); Lean core => `lean`. */
-    versions: Map<string, string>;
-    q: Record<'s1' | 'a1' | 't1' | 's2' | 'a2' | 't2' | 's3' | 'a3' | 't4', Set<string>>;
+    q: Record<'s1' | 'a1' | 't1' | 's2' | 'a2' | 't2' | 's3' | 'a3', Set<string>>;
     mods3: string[];
-    mods4?: string[];
     asked: Set<string>;           // statements asked (found or not)
     askedA: Set<string>;
     waiters: Map<string, (() => void)[]>;
@@ -75,8 +68,7 @@ interface Worker {
     id: number;
 }
 
-const BATCH: Record<'S' | 'T' | 'A', number> = { S: 40, T: 200, A: 8 };
-const CORE = new Set(['Init', 'Std', 'Lean', 'Lake']);
+const BATCH: Record<'S' | 'T' | 'A', number> = { S: 40, T: 100, A: 8 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const hash = (...xs: (string | Buffer)[]) => { const h = createHash('sha256'); for (const x of xs) h.update(x).update('\u0000'); return h.digest('hex'); };
 
@@ -85,8 +77,6 @@ export interface LeanWorkHost {
     /** Assembled worker script of the toolchain, else undefined. */
     script(toolchain: string): Promise<string | undefined>;
     warn(id: string, text: string): void;
-    /** Folder of the shared store (extension global storage). */
-    sharedRoot?: string;
 }
 
 export class LeanWork {
@@ -95,10 +85,9 @@ export class LeanWork {
     private looping = false;
     private stopTimer?: ReturnType<typeof setTimeout>;
     private flushTimer?: ReturnType<typeof setTimeout>;
-    private shared = new Map<string, Promise<SharedFile>>();
-    private sharedDirty = new Set<string>();
+    private flushing: Promise<void> = Promise.resolve();
+    private tmpSeq = 0;
     private scriptHash = new Map<string, string>();
-    private lastBusy = Date.now();
     private bar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, -100);
     private changed = new vscode.EventEmitter<string>();
     private notifyTimer?: ReturnType<typeof setTimeout>;
@@ -108,10 +97,11 @@ export class LeanWork {
 
     constructor(private host: LeanWorkHost) {}
 
-    dispose(): void {
+    /** Stops the worker; the returned promise ends when changed records are written. */
+    dispose(): Promise<void> {
         void this.stop();
-        void this.flush();
         this.bar.dispose();
+        return this.flush();
     }
 
     // ---- packages ------------------------------------------------------------------------------------------------
@@ -159,18 +149,17 @@ export class LeanWork {
         }
         const status = hash(pkg.toolchain, ...[...fps].map(([m, f]) => `${m}=${f}`));
         const manifest = await fs.readFile(path.join(pkg.root, 'lake-manifest.json'), 'utf8').catch(() => '');
-        const extFp = hash(pkg.toolchain, manifest);
-        const versions = new Map<string, string>();
-        try {
-            const j = JSON.parse(manifest) as { packages?: { name?: string; rev?: string }[] };
-            for (const p of j.packages ?? []) if (p.name && p.rev) versions.set(path.join(pkg.root, '.lake', 'packages', p.name), `${p.name}@${p.rev}`);
-        } catch { /* no manifest: no shared store for dependencies */ }
+        const extFp = hash(pkg.toolchain, manifest, script);
         const slug = (path.relative(pkg.folder.uri.fsPath, pkg.root) || path.basename(pkg.root)).replace(/[^A-Za-z0-9_.-]+/g, '_');
         const dir = vscode.Uri.joinPath(gaffyDir(pkg.folder.uri), 'cache', 'lean', slug).fsPath;
+        // temporary files of a write interrupted earlier (gaffy's own: `<file>.<pid>[.<n>].tmp`)
+        for (const f of await fs.readdir(dir).catch(() => [] as string[])) {
+            if (/\.json\.\d+(\.\d+)?\.tmp$/.test(f)) await fs.rm(path.join(dir, f), { force: true }).catch(() => undefined);
+        }
         const k = emptyKernel(pkg.toolchain);
         const pw: Pw = {
-            pkg, dir, fps, status, extFp, files: new Map(), ext: { fp: extFp, records: new Map() }, dirty: new Set(), versions,
-            q: { s1: new Set(), a1: new Set(), t1: new Set(), s2: new Set(), a2: new Set(), t2: new Set(), s3: new Set(), a3: new Set(), t4: new Set() },
+            pkg, dir, fps, status, files: new Map(), ext: { fp: extFp, records: new Map() }, dirty: new Set(),
+            q: { s1: new Set(), a1: new Set(), t1: new Set(), s2: new Set(), a2: new Set(), t2: new Set(), s3: new Set(), a3: new Set() },
             mods3: [], asked: new Set(), askedA: new Set(), waiters: new Map(),
         };
         // other packages' constants first: own records name them in their uses
@@ -212,32 +201,6 @@ export class LeanWork {
         return !axioms || (!!r.axioms && f.status === pw.status);
     }
 
-    /** Folder of the shared store of a module of another package; undefined without one (no manifest, no storage). */
-    private sharedDir(pw: Pw, module: string): string | undefined {
-        if (!this.host.sharedRoot) return undefined;
-        const rootName = module.split('.')[0];
-        const owner = pw.pkg.roots.get(rootName);
-        const v = CORE.has(rootName) ? 'lean' : owner ? pw.versions.get(owner) : undefined;
-        if (!v) return undefined;
-        return path.join(this.host.sharedRoot, 'lean', pw.pkg.toolchain.replace(/[^A-Za-z0-9_.-]+/g, '_'), v.replace(/[^A-Za-z0-9_.@-]+/g, '_'));
-    }
-
-    private sharedFile(pw: Pw, module: string): Promise<SharedFile> | undefined {
-        const dir = this.sharedDir(pw, module);
-        if (!dir || !validModule(module)) return undefined;
-        const file = path.join(dir, `${module}.json`);
-        let p = this.shared.get(file);
-        if (!p) {
-            p = (async () => {
-                const script = await this.scriptHashOf(pw.pkg.toolchain);
-                const f = await fs.readFile(file, 'utf8').then(parseSharedFile, () => undefined).catch(() => undefined);
-                return f && f.script === script ? f : { module, script, records: new Map() };
-            })();
-            this.shared.set(file, p);
-        }
-        return p;
-    }
-
     // ---- requests --------------------------------------------------------------------------------------------------
 
     /** Declarations on an open graph (stage 1), `module` their Lean module. */
@@ -252,29 +215,20 @@ export class LeanWork {
                     if (!this.ownValid(pw, module, name, false) && !pw.asked.has(name)) { pw.q.s1.add(name); added = true; }
                     if (!this.ownValid(pw, module, name, true) && !pw.askedA.has(name)) { pw.q.a1.add(name); added = true; }
                 } else {
-                    const f = await this.sharedFile(pw, module);
-                    const r = f?.records.get(name);
-                    if (r && hasStatement(r)) putRecord(pkg.kernel!, name, r, false);
-                    else if (!pw.asked.has(name)) { pw.q.t1.add(name); added = true; }
-                    // status of another package's constant on the graph (∎): its axioms
-                    if (!pw.ext.records.get(name)?.axioms && !pw.askedA.has(name)) { pw.q.a1.add(name); added = true; }
+                    const r = pw.ext.records.get(name);
+                    if (!hasStatement(r) && !pw.asked.has(name)) { pw.q.t1.add(name); added = true; }
+                    if (!r?.axioms && !pw.askedA.has(name)) { pw.q.a1.add(name); added = true; }
                 }
             }
             if (added) this.kick();
         })();
     }
 
-    /**
-     * Statement of a constant: from the records, else asked first (stage 1); `pending` ends when the worker answered.
-     */
+    /** Statement of a constant: from the records, else asked first (stage 1); `pending` ends when the worker answered. */
     async statement(pkg: WorkPkg, name: string, module: string): Promise<{ rec?: Partial<LeanRecord>; pending?: Promise<void> }> {
         const pw = await this.pwOf(pkg);
         const k = pkg.kernel!;
         if (k.tex.has(name)) return { rec: { tex: k.tex.get(name), en: k.en.get(name), doc: k.docs.get(name), named: k.named.get(name) } };
-        if (!this.isOwn(pw, module)) {
-            const r = (await this.sharedFile(pw, module))?.records.get(name);
-            if (r && hasStatement(r)) { putRecord(k, name, r, false); return { rec: r }; }
-        }
         if (pw.asked.has(name) || /\s/.test(name) || pw.failed) return {};
         const done = new Promise<void>((resolve) => { const l = pw.waiters.get(name) ?? []; l.push(resolve); pw.waiters.set(name, l); });
         (this.isOwn(pw, module) ? pw.q.s1 : pw.q.t1).add(name);
@@ -324,28 +278,12 @@ export class LeanWork {
             if (j) return j;
             const m = pw.mods3.shift();
             if (m) return { pw, stage: 3, cmd: 'L', module: m };
-            if (!pw.pkg.kernelComplete && !pw.q.s3.size && !pw.q.a3.size) {
+            if (!pw.pkg.kernelComplete) {
                 pw.pkg.kernelComplete = true;
                 this.notify(pw.pkg.root, true);
             }
         }
-        if (!this.mathlibAllowed()) return undefined;
-        for (const pw of pws) {
-            const j = this.take(pw, pw.q.t4, 'T', 4);
-            if (j) return j;
-            if (!pw.mods4) return { pw, stage: 4, cmd: 'M' };
-            const m = pw.mods4.shift();
-            if (m) return { pw, stage: 4, cmd: 'L', module: m };
-        }
         return undefined;
-    }
-
-    /** Stage 4: setting gaffy.leanMathlib; `idle`: nothing else queued for a minute and the processors mostly free. */
-    private mathlibAllowed(): boolean {
-        const mode = vscode.workspace.getConfiguration('gaffy').get<string>('leanMathlib') ?? 'idle';
-        if (mode === 'off' || !this.host.sharedRoot) return false;
-        if (mode === 'always') return true;
-        return Date.now() - this.lastBusy > 60_000 && os.loadavg()[0] < os.cpus().length * 0.5;
     }
 
     private async loop(): Promise<void> {
@@ -354,7 +292,6 @@ export class LeanWork {
             for (;;) {
                 const job = await this.next();
                 if (!job) { this.idle(); return; }
-                if (job.stage < 4) this.lastBusy = Date.now();
                 // low memory: no new request (a running worker keeps its import); stopped only below a quarter of it
                 const mem = await this.memory();
                 if (mem.others < this.threshold()) {
@@ -377,10 +314,9 @@ export class LeanWork {
 
     private requeue(job: Job): void {
         const q = job.pw.q;
-        if (job.cmd === 'L') { (job.stage === 3 ? job.pw.mods3 : job.pw.mods4 ??= []).unshift(job.module); return; }
-        if (job.cmd === 'M') return;
+        if (job.cmd === 'L') { job.pw.mods3.unshift(job.module); return; }
         const set = job.cmd === 'A' ? (job.stage === 1 ? q.a1 : job.stage === 2 ? q.a2 : q.a3)
-            : job.cmd === 'T' ? (job.stage === 1 ? q.t1 : job.stage === 2 ? q.t2 : q.t4)
+            : job.cmd === 'T' ? (job.stage === 1 ? q.t1 : q.t2)
                 : (job.stage === 1 ? q.s1 : job.stage === 2 ? q.s2 : q.s3);
         for (const n of job.names) set.add(n);
     }
@@ -393,10 +329,6 @@ export class LeanWork {
         this.bar.hide();
         clearTimeout(this.stopTimer);
         this.stopTimer = setTimeout(() => void this.stop(), 30_000);
-        // the Mathlib stage waits for idle time
-        if ((vscode.workspace.getConfiguration('gaffy').get<string>('leanMathlib') ?? 'idle') === 'idle' && this.host.sharedRoot) {
-            setTimeout(() => this.kick(), 65_000);
-        }
     }
 
     private show(text: string): void { this.bar.text = text; this.bar.show(); }
@@ -406,10 +338,7 @@ export class LeanWork {
         const name = path.basename(pw.pkg.root);
         if (job.stage === 1) this.show(`$(sync~spin) gaffy Lean ${name}: graph`);
         else if (job.stage === 2) this.show(`$(sync~spin) gaffy Lean ${name}: what the graph uses`);
-        else if (job.stage === 3) {
-            const total = pw.fps.size;
-            this.show(`$(sync~spin) gaffy Lean ${name}: package, ${total - pw.mods3.length} of ${total} modules`);
-        } else this.show(`$(sync~spin) gaffy Lean: other packages (idle), ${pw.mods4 ? pw.mods4.length : '?'} modules left`);
+        else this.show(`$(sync~spin) gaffy Lean ${name}: package, ${pw.fps.size - pw.mods3.length} of ${pw.fps.size} modules`);
     }
 
     // ---- memory ----------------------------------------------------------------------------------------------------
@@ -442,7 +371,7 @@ export class LeanWork {
         const env: NodeJS.ProcessEnv = { ...process.env };
         for (const line of envText.split('\n')) { const i = line.indexOf('='); if (i > 0) env[line.slice(0, i)] = line.slice(i + 1); }
         const lean = env.LEAN;
-        if (!lean) { this.host.warn(`env:${pw.pkg.root}`, `gaffy: lake env in ${path.basename(pw.pkg.root)} gave no Lean binary`); return undefined; }
+        if (!lean || !path.isAbsolute(lean)) { this.host.warn(`env:${pw.pkg.root}`, `gaffy: lake env in ${path.basename(pw.pkg.root)} gave no Lean binary`); return undefined; }
         const mods = [...pw.pkg.own].filter(validModule).sort();
         const child = spawn(lean, ['--run', script, ...mods], { cwd: pw.pkg.root, env, stdio: ['pipe', 'pipe', 'pipe'] });
         try { if (child.pid) os.setPriority(child.pid, 10); } catch { /* priority unchanged */ }
@@ -460,7 +389,7 @@ export class LeanWork {
             const d = w.done;
             w.done = undefined;
             d?.();
-            if (code && code !== 143 && code !== 137 && !child.killed) {
+            if (code && !child.killed) {
                 this.host.warn(`worker-exit:${pw.pkg.root}:${code}`, `gaffy: Lean worker of ${path.basename(pw.pkg.root)} stopped (exit ${code}): ${err.trim().split('\n').slice(-2).join(' | ').slice(0, 300)}`);
             }
         });
@@ -485,7 +414,7 @@ export class LeanWork {
         return new Promise<void>((resolve) => {
             w.lines = (j) => this.fold(pw, job, j);
             w.done = () => {
-                if (job.cmd === 'S' || job.cmd === 'T' || job.cmd === 'A') {
+                if (job.cmd !== 'L') {
                     for (const n of job.names) {
                         (job.cmd === 'A' ? pw.askedA : pw.asked).add(n);
                         if (job.cmd !== 'A') this.resolve(pw, n);
@@ -495,45 +424,21 @@ export class LeanWork {
                 resolve();
             };
             const id = ++w.id;
-            const args = job.cmd === 'L' ? job.module : job.cmd === 'M' ? '' : job.names.join(' ');
-            if (job.cmd === 'L' && job.stage === 4) {
-                // a module of another package: skipped when the shared store lists all its statements
-                void (async () => {
-                    const f = await this.sharedFile(pw, job.module);
-                    if (!f || (f.decls && f.decls.every((n) => hasStatement(f.records.get(n))))) { w.lines = undefined; w.done = undefined; resolve(); return; }
-                    w.child.stdin!.write(`L ${id} ${args}\n`);
-                })();
-                return;
-            }
-            w.child.stdin!.write(`${job.cmd} ${id} ${args}\n`);
+            w.child.stdin!.write(`${job.cmd} ${id} ${job.cmd === 'L' ? job.module : job.names.join(' ')}\n`);
         });
     }
 
-    /** One answer line: records, kernel data, and the next stages' names. */
+    /** One answer line: records, kernel data, and the next stage's names. */
     private fold(pw: Pw, job: Job, j: Record<string, unknown>): void {
         const k = pw.pkg.kernel!;
-        if (j.t === 'mods' && Array.isArray(j.n)) {
-            pw.mods4 = j.n.filter((m): m is string => typeof m === 'string' && !pw.pkg.own.has(m) && validModule(m));
-            return;
-        }
-        if (j.t === 'l' && typeof j.m === 'string' && Array.isArray(j.n)) {
+        if (j.t === 'l' && typeof j.m === 'string' && Array.isArray(j.n) && this.isOwn(pw, j.m)) {
             const names = j.n.filter((n): n is string => typeof n === 'string').map(userName);
-            if (this.isOwn(pw, j.m)) {
-                const f = this.ownFile(pw, j.m);
-                f.decls = names;
-                pw.dirty.add(j.m);
-                for (const n of names) {
-                    if (!this.ownValid(pw, j.m, n, false)) pw.q.s3.add(n);
-                    if (!this.ownValid(pw, j.m, n, true)) pw.q.a3.add(n);
-                }
-            } else {
-                const m = j.m;
-                void this.sharedFile(pw, m)?.then((f) => {
-                    f.decls = names;
-                    this.sharedDirty.add(m + '\u0000' + this.sharedDir(pw, m));
-                    for (const n of names) if (!hasStatement(f.records.get(n)) && !pw.asked.has(n)) pw.q.t4.add(n);
-                    this.kick();
-                });
+            const f = this.ownFile(pw, j.m);
+            f.decls = names;
+            pw.dirty.add(j.m);
+            for (const n of names) {
+                if (!this.ownValid(pw, j.m, n, false)) pw.q.s3.add(n);
+                if (!this.ownValid(pw, j.m, n, true)) pw.q.a3.add(n);
             }
             return;
         }
@@ -542,8 +447,7 @@ export class LeanWork {
         if (!got) return;
         const { name, rec } = got;
         const module = rec.module ?? this.moduleOf(pw, name);
-        const own = this.isOwn(pw, module);
-        if (own && module) {
+        if (this.isOwn(pw, module) && module) {
             const f = this.ownFile(pw, module);
             const r = mergeRecord(f.records, name, rec);
             if (rec.axioms) f.status = pw.status;
@@ -557,22 +461,14 @@ export class LeanWork {
                     if (m && !this.ownValid(pw, m, n, false) && !pw.asked.has(n)) pw.q.s2.add(n);
                     if (m && !this.ownValid(pw, m, n, true) && !pw.askedA.has(n)) pw.q.a2.add(n);
                 }
-                for (const n of u.other) if (!k.tex.has(n) && !pw.asked.has(n)) pw.q.t2.add(n);
+                for (const n of u.other) if (!hasStatement(pw.ext.records.get(n)) && !pw.asked.has(n)) pw.q.t2.add(n);
             }
         } else {
-            // another package: kind, flags, axioms in the package's external file, the statement in the shared store;
-            // stage 4 (every declaration of the other packages): the shared store only
-            const { tex, en, named, doc, type: _t, value: _v, ...info } = rec;
-            if (job.stage < 4) {
-                if (Object.keys(info).length) { mergeRecord(pw.ext.records, name, info); pw.dirty.add(''); }
-                putRecord(k, name, rec, false);
-            }
-            if (j.t === 's' && module) {
-                void this.sharedFile(pw, module)?.then((f) => {
-                    mergeRecord(f.records, name, { kind: rec.kind, module, flags: rec.flags, line: rec.line, tex, en, named, doc });
-                    this.sharedDirty.add(module + '\u0000' + this.sharedDir(pw, module));
-                });
-            }
+            // another package's constant the package uses: kind, flags, statement, axioms in the external file
+            const { type: _t, value: _v, ...info } = rec;
+            mergeRecord(pw.ext.records, name, info);
+            pw.dirty.add('');
+            putRecord(k, name, info, false);
         }
         if (j.t === 's') this.resolve(pw, name);
     }
@@ -604,35 +500,40 @@ export class LeanWork {
         this.flushTimer = setTimeout(() => { this.flushTimer = undefined; void this.flush(); }, 3000);
     }
 
-    private async write(base: vscode.Uri | undefined, file: string, text: string): Promise<void> {
-        if (base) await noLinks(base, vscode.Uri.file(file));
+    /** Writes `text` to `file` atomically (unique temporary file in the same folder, then rename). */
+    private async write(base: vscode.Uri, file: string, text: string): Promise<void> {
+        await noLinks(base, vscode.Uri.file(file));
         await fs.mkdir(path.dirname(file), { recursive: true });
-        const tmp = `${file}.${process.pid}.tmp`;
-        await fs.writeFile(tmp, text);
-        await fs.rename(tmp, file);
+        const tmp = `${file}.${process.pid}.${++this.tmpSeq}.tmp`;
+        try {
+            await fs.writeFile(tmp, text);
+            await fs.rename(tmp, file);
+        } catch (e) {
+            await fs.rm(tmp, { force: true }).catch(() => undefined);
+            throw e;
+        }
     }
 
-    /** Writes changed record files: own modules, external constants, shared statements. */
-    async flush(): Promise<void> {
+    /** Writes changed record files (own modules with records or a declaration list, the external file); one at a time. */
+    flush(): Promise<void> {
+        this.flushing = this.flushing.then(() => this.flushNow(), () => this.flushNow());
+        return this.flushing;
+    }
+
+    private async flushNow(): Promise<void> {
         for (const p of this.work.values()) {
             const pw = await p;
             const dirty = [...pw.dirty];
             pw.dirty.clear();
             for (const m of dirty) {
                 try {
-                    if (m === '') await this.write(pw.pkg.folder.uri, path.join(pw.dir, 'external.json'), externalFileText(pw.ext));
-                    else if (validModule(m)) await this.write(pw.pkg.folder.uri, path.join(pw.dir, `${m}.json`), moduleFileText(pw.files.get(m)!));
+                    if (m === '') {
+                        if (pw.ext.records.size) await this.write(pw.pkg.folder.uri, path.join(pw.dir, 'external.json'), externalFileText(pw.ext));
+                    } else if (validModule(m)) {
+                        const f = pw.files.get(m);
+                        if (f && (f.records.size || f.decls?.length)) await this.write(pw.pkg.folder.uri, path.join(pw.dir, `${m}.json`), moduleFileText(f));
+                    }
                 } catch (e) { this.host.warn(`write:${pw.dir}`, `gaffy: Lean records: ${(e as Error).message}`); }
-            }
-        }
-        const shared = [...this.sharedDirty];
-        this.sharedDirty.clear();
-        for (const key of shared) {
-            const [module, dir] = key.split('\u0000');
-            const f = await this.shared.get(path.join(dir, `${module}.json`));
-            if (!f) continue;
-            try { await this.write(undefined, path.join(dir, `${module}.json`), sharedFileText(f)); } catch (e) {
-                this.host.warn(`write:${dir}`, `gaffy: Lean shared records: ${(e as Error).message}`);
             }
         }
     }

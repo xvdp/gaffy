@@ -2050,10 +2050,7 @@ function toolbar() {
         })) } as Section] : []),
         // mirrors the canvas context menu: entries, names, order (package.json, group 3_arrange); then layout debugging
         { caption: 'Arrange', items: [
-            { label: 'Reset graph: seeds, depth, direction', title: v.arrange === 'grow'
-                ? 'back to the seeds and their first layer: close every side, drop hidden and removed, collapsed, moves, locks, grouping'
-                : 'back to the starting call depths: drop hidden, collapsed, moves, locks, grouping', act: () => runCmd('resetView') },
-            { label: 'Reset Layout: moves, locks, order', title: 'drop every move, lock, sibling order and straightened call', act: () => runCmd('resetLayout') },
+            { label: 'Reset Layout', title: 'drop every move, lock, sibling order and straightened call; what the graph shows stays', act: () => runCmd('resetLayout') },
             { label: selected.size ? `Re-arrange selected (${selected.size})` : `Re-arrange (${Object.keys(v.offset).length})`,
                 title: 'the selected functions back to their computed place (moves and locks dropped), or every unlocked move (a)',
                 act: () => runCmd(selected.size ? 'rearrangeSelection' : 'rearrange') },

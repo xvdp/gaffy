@@ -7,10 +7,9 @@ Reads compiled .olean files only: builds nothing, checks nothing again, writes n
 
 Commands (tokens separated by spaces; `<id>`: a request number echoed in `done`):
   S <id> <name>...   statements with uses: an `s` line per name, a `c` line per constant the uses name first
-  T <id> <name>...   statements without uses (other packages): an `s` line per name
+  T <id> <name>...   statements without uses (other packages' constants): an `s` line per name
   A <id> <name>...   axioms: an `a` line per name and per constant its uses name, first time each
   L <id> <module>    declarations of a module: one `l` line
-  M <id>             imported modules: one `mods` line
   Q                  exit
 Every command but Q ends with {"t":"done","id":<id>}. A name not in the environment: {"t":"x","n":name}.
 
@@ -23,7 +22,6 @@ Lines:
   a     {"t":"a","n","x","so"}: axioms in the transitive closure of statement and proof, own `sorry`
   l     {"t":"l","m","n"}: declarations written in the module (source range, not generated, not a recursor,
         constructor or quotient constant)
-  mods  {"t":"mods","n"}: module names of the environment
 Flags (bits): 1 instance, 2 class, 4 class projection, 8 structure projection, 16 generated (internal name, matcher,
 auxiliary recursor, no confusion), 32 core (module under Init, Std or Lean), 64 declares a type (its type ends,
 under its binders, in `Sort u` with u not 0: structures, inductive types, type-valued definitions).
@@ -203,9 +201,6 @@ unsafe def main (args : List String) : IO UInt32 := do
     let toks := (clean.splitOn " ").filter (· ≠ "")
     match toks with
     | ["Q"] => break
-    | "M" :: id :: _ =>
-      emit s!"\{\"t\":\"mods\",\"n\":{names env.header.moduleNames}}"
-      emit s!"\{\"t\":\"done\",\"id\":{id}}"
     | ["L", id, m] =>
       emit s!"\{\"t\":\"l\",\"m\":{str m},\"n\":{names (declsOf env m.toName)}}"
       emit s!"\{\"t\":\"done\",\"id\":{id}}"

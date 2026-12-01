@@ -69,8 +69,8 @@ const T_BAR: Row[] = [
     ['Options > Grouping > Tight', at(MAIN, "{ label: 'Tight', title:"), '`tight`'],
     ['Options > Grouping > Reset grouping', at(MAIN, 'label: `Reset grouping ('), '`group`, `ungroup` = [], `dropMovesWithin` for each'],
     ['Options > Parenting: first caller found, nearest caller above, left merge', at(MAIN, "label: m === 'dfs' ? 'First caller found'"), '`parentRule`'],
-    ['Options > Arrange > Reset graph: seeds, depth, direction', at(MAIN, "{ label: 'Reset graph: seeds, depth, direction', title:"), "`runCmd('resetView')`"],
-    ['Options > Arrange > Reset Layout: moves, locks, order', at(MAIN, "{ label: 'Reset Layout: moves, locks, order', title:"), "`runCmd('resetLayout')`"],
+    ['Options > Arrange > Reset Layout', at(MAIN, "{ label: 'Reset Layout', title:"), "`runCmd('resetLayout')`"],
+    ['command gaffy.resetView (no menu entry)', reg('gaffy.resetView'), "forwarded: `runCmd('resetView')`"],
     ['Options > Arrange > Re-arrange', at(MAIN, "label: selected.size ? `Re-arrange selected"), "`runCmd('rearrangeSelection' | 'rearrange')`"],
     ['Options > Arrange > Unlock all', at(MAIN, 'label: `Unlock all ('), "`runCmd('unlockAll')`"],
     ['Options > Arrange > Expand collapsed', at(MAIN, 'label: `Expand collapsed ('), "`runCmd('expandAll')`"],
@@ -94,7 +94,7 @@ const T_MENU: Row[] = [
     ['Straighten This Call', `${menu('gaffy.edge.straighten')}, ${reg('gaffy.edge.straighten')}`, "forwarded: `runCmd('straighten')` (search order only)"],
     ['Isolate This Call, Isolate the Path Through This Call', `${menu('gaffy.edge.subtree')}, ${reg('gaffy.edge.subtree')}`, "forwarded: `runCmd('callSubtree' | 'callPath')`"],
     ['canvas: Save (.gaffy), Autosave Graphs, Save as Text (.txt, .md), Refresh Language Server', `${menu('gaffy.view.save')}, ${reg('gaffy.view.save')}`, 'host: save, setting, export, `refresh`'],
-    ['canvas: Group namespaces, Tight groups, Reset graph, Reset Layout, Re-arrange, Unlock all, Expand collapsed', `${menu('gaffy.toggleBoxes')}, ${reg('gaffy.toggleBoxes')}`, 'host `boxes`, `tight`; the rest forwarded to `runCmd` (the Options Arrange entries)'],
+    ['canvas: Group namespaces, Tight groups, Reset Layout, Re-arrange, Unlock all, Expand collapsed', `${menu('gaffy.toggleBoxes')}, ${reg('gaffy.toggleBoxes')}`, 'host `boxes`, `tight`; the rest forwarded to `runCmd` (the Options Arrange entries)'],
 ];
 const T_OUT: Row[] = [
     ['editor, explorer: Show gaffy Tree', `${reg('gaffy.showTree')}, ${reg('gaffy.graphFile')}`, '`createView`: a new view, one level up and one down'],
@@ -134,7 +134,7 @@ const I: Row[] = [
     ['`anchorAt`, `render`', at(MAIN, 'function anchorAt('), '-', 'no view change: pans so the function acted on keeps its screen spot (h30, h31)'],
     ['host `Session.update`, `write`', at(EDIT, 'async write(doc: ViewDoc)'), 'any', 'replaces the document text (host commands, language server data)'],
     ['host `collapse`, `expandContainer`, `move`, group commands', at(CMDS, 'const collapse = (kinds: string[]'), '`collapsed`, `sibling`, `group`, `ungroup`', 'context menu changes made on the host'],
-    ['host `Session.revalidate`, `expand`, `ask`', at(EDIT, 'revalidate(force = false)'), '`graph`, `explored`', 'new calls from the language server: new functions appear where their sides are open'],
+    ['host `Session.revalidate`, `expand`, `ask`', at(EDIT, 'revalidate(force = false, widen = false)'), '`graph`, `explored`', 'new calls from the language server: new functions appear where their sides are open'],
 ];
 
 // ---- 3. layout ------------------------------------------------------------------------------------

@@ -76,21 +76,6 @@ export function ancestors(nodes: Record<NodeKey, GNode>, key: NodeKey): NodeKey[
     return out;
 }
 
-/** Graph union: later node records win; edges deduplicated by (from, to). */
-export function mergeGraphs(...gs: Subgraph[]): Subgraph {
-    const nodes: Record<NodeKey, GNode> = {};
-    const edges = new Map<string, GEdge>();
-    for (const g of gs) {
-        Object.assign(nodes, g.nodes);
-        for (const e of g.edges) {
-            const id = `${e.from}\u0000${e.to}`;
-            const prev = edges.get(id);
-            if (!prev || (e.line ?? Infinity) < (prev.line ?? Infinity)) edges.set(id, e);
-        }
-    }
-    return { nodes, edges: [...edges.values()] };
-}
-
 /** FNV-1a 32-bit over UTF-16 code units, hex; change detection, not cryptographic. */
 export function fnv1a(text: string): string {
     let h = 0x811c9dc5;

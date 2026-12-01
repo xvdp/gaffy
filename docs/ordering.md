@@ -55,41 +55,41 @@ Toolbar and Options:
 | Options > Call Expansion: Individual On Graph, Global Toolbar | [main.ts:2006](../src/webview/main.ts#L2006) | `setArrange('grow' | 'auto')` |
 | Options > Call Expansion > Paths between seeds only | [main.ts:2010](../src/webview/main.ts#L2010) | `between`: full view, drawn functions filtered to seed-to-seed call paths (`onPaths`); one layer at a time, the reveal is the paths of the whole graph (`revealPaths`); off: the paths become `pinned`, every side closed (`toggleBetween`) |
 | marker click, one layer at a time with Paths between seeds only | [main.ts:891](../src/webview/main.ts#L891) | refused, status line: the side leads to no other seed |
-| Options > Arrange > Layout debug (gaffy.debugLayout) | [main.ts:2062](../src/webview/main.ts#L2062) | debugging panel (dbgpanel.ts): Rules (switches, alternatives, parameters written to `view.rules`, saved with the graph), Actions (running log of moves and the decisions behind them), Calls (how each call line is drawn); Layout: explain position reads `decisions` (explain.ts) |
+| Options > Arrange > Layout debug (gaffy.debugLayout) | [main.ts:2059](../src/webview/main.ts#L2059) | debugging panel (dbgpanel.ts): Rules (switches, alternatives, parameters written to `view.rules`, saved with the graph), Actions (running log of moves and the decisions behind them), Calls (how each call line is drawn); Layout: explain position reads `decisions` (explain.ts) |
 | Options > Call depth by: shortest, longest path | [main.ts:2029](../src/webview/main.ts#L2029) | `depthRule` |
 | Options > Grouping > by Namespace | [main.ts:2033](../src/webview/main.ts#L2033) | `boxes` |
 | Options > Grouping > Tight | [main.ts:2035](../src/webview/main.ts#L2035) | `tight` |
 | Options > Grouping > Reset grouping | [main.ts:2037](../src/webview/main.ts#L2037) | `group`, `ungroup` = [], `dropMovesWithin` for each |
 | Options > Parenting: first caller found, nearest caller above, left merge | [main.ts:2041](../src/webview/main.ts#L2041) | `parentRule` |
-| Options > Arrange > Reset graph: seeds, depth, direction | [main.ts:2053](../src/webview/main.ts#L2053) | `runCmd('resetView')` |
-| Options > Arrange > Reset Layout: moves, locks, order | [main.ts:2056](../src/webview/main.ts#L2056) | `runCmd('resetLayout')` |
-| Options > Arrange > Re-arrange | [main.ts:2057](../src/webview/main.ts#L2057) | `runCmd('rearrangeSelection' | 'rearrange')` |
-| Options > Arrange > Unlock all | [main.ts:2060](../src/webview/main.ts#L2060) | `runCmd('unlockAll')` |
-| Options > Arrange > Expand collapsed | [main.ts:2061](../src/webview/main.ts#L2061) | `runCmd('expandAll')` |
-| Options > Folders > Include external code, Include standard library | [main.ts:2075](../src/webview/main.ts#L2075) | host setting; the webview redraws; their folders leave the list when off |
-| Options > Folders > a folder | [main.ts:2080](../src/webview/main.ts#L2080) | `exclude`, `include` |
-| Options > File > Save (.gaffy), Autosave Graphs, Save as Text, Refresh Language Server | [main.ts:2093](../src/webview/main.ts#L2093) | host: save, setting `gaffy.autoSave` (command `gaffy.toggleAutoSave`, as the canvas menu), export, `refresh` (new data) |
-| Options > File > Frozen; toolbar Unfreeze | [main.ts:2097](../src/webview/main.ts#L2097) | host `hold`: Unfreeze writes `live` (this opening) and the Options values into the view; Freeze removes `live`. A view holding a graph opens frozen |
+| Options > Arrange > Reset Layout | [main.ts:2053](../src/webview/main.ts#L2053) | `runCmd('resetLayout')` |
+| command gaffy.resetView (no menu entry) | [commands.ts:303](../src/host/commands.ts#L303) | forwarded: `runCmd('resetView')` |
+| Options > Arrange > Re-arrange | [main.ts:2054](../src/webview/main.ts#L2054) | `runCmd('rearrangeSelection' | 'rearrange')` |
+| Options > Arrange > Unlock all | [main.ts:2057](../src/webview/main.ts#L2057) | `runCmd('unlockAll')` |
+| Options > Arrange > Expand collapsed | [main.ts:2058](../src/webview/main.ts#L2058) | `runCmd('expandAll')` |
+| Options > Folders > Include external code, Include standard library | [main.ts:2072](../src/webview/main.ts#L2072) | host setting; the webview redraws; their folders leave the list when off |
+| Options > Folders > a folder | [main.ts:2077](../src/webview/main.ts#L2077) | `exclude`, `include` |
+| Options > File > Save (.gaffy), Autosave Graphs, Save as Text, Refresh Language Server | [main.ts:2090](../src/webview/main.ts#L2090) | host: save, setting `gaffy.autoSave` (command `gaffy.toggleAutoSave`, as the canvas menu), export, `refresh` (new data) |
+| Options > File > Frozen; toolbar Unfreeze | [main.ts:2094](../src/webview/main.ts#L2094) | host `hold`: Unfreeze writes `live` (this opening) and the Options values into the view; Freeze removes `live`. A view holding a graph opens frozen |
 
 Context menu (`webview/context` entry, host registration; *forwarded* entries post `cmd` to the webview):
 
 | entry | code | calls |
 |---|---|---|
-| Make Seed, Remove Seed | [package.json:625](../package.json#L625), [commands.ts:479](../src/host/commands.ts#L479) | forwarded: `runCmd('makeSeed' | 'removeSeed')` |
+| Make Seed, Remove Seed | [package.json:605](../package.json#L605), [commands.ts:479](../src/host/commands.ts#L479) | forwarded: `runCmd('makeSeed' | 'removeSeed')` |
 | commands gaffy.node.openCallers, openCalls, closeCallers, closeCalls (no menu entry) | [commands.ts:289](../src/host/commands.ts#L289) | forwarded: `runCmd('openUp' ...)` → `setSide` |
-| Isolate Selection, Hide Selection | [package.json:660](../package.json#L660), [commands.ts:313](../src/host/commands.ts#L313) | forwarded: `runCmd('isolateSelection' | 'hideSelection')` (the selection, else the function right clicked; seeds stay) |
-| Show Hidden Neighbors... | [package.json:670](../package.json#L670), [commands.ts:308](../src/host/commands.ts#L308) | host quick pick: `hidden` minus the picked |
-| Collapse Class / Module / Package | [package.json:675](../package.json#L675), [commands.ts:457](../src/host/commands.ts#L457) | host `collapse(kinds)`: `collapsed` push |
-| Expand Container | [package.json:690](../package.json#L690), [commands.ts:476](../src/host/commands.ts#L476) | host: `collapsed` filter |
-| Group Module, Ungroup Module, Group Submodules | [package.json:695](../package.json#L695), [commands.ts:461](../src/host/commands.ts#L461) | host: `group`, `ungroup`; `dropMovesWithin` the container |
-| Re-arrange selected | [package.json:575](../package.json#L575), [commands.ts:314](../src/host/commands.ts#L314) | forwarded: `runCmd('rearrangeSelection')` |
-| Lock Position, Unlock Position | [package.json:715](../package.json#L715), [commands.ts:305](../src/host/commands.ts#L305) | forwarded: `runCmd('lock' | 'unlock')` |
-| Move Up One, Move Down One | [package.json:730](../package.json#L730), [commands.ts:497](../src/host/commands.ts#L497) | host `move(±1)`: `sibling` |
-| Tag... | [package.json:740](../package.json#L740), [commands.ts:481](../src/host/commands.ts#L481) | host: `tags` (a longer label widens its column) |
-| Straighten This Call | [package.json:745](../package.json#L745), [commands.ts:293](../src/host/commands.ts#L293) | forwarded: `runCmd('straighten')` (search order only) |
-| Isolate This Call, Isolate the Path Through This Call | [package.json:750](../package.json#L750), [commands.ts:294](../src/host/commands.ts#L294) | forwarded: `runCmd('callSubtree' | 'callPath')` |
-| canvas: Save (.gaffy), Autosave Graphs, Save as Text (.txt, .md), Refresh Language Server | [package.json:490](../package.json#L490), [commands.ts:378](../src/host/commands.ts#L378) | host: save, setting, export, `refresh` |
-| canvas: Group namespaces, Tight groups, Reset graph, Reset Layout, Re-arrange, Unlock all, Expand collapsed | [package.json:540](../package.json#L540), [commands.ts:281](../src/host/commands.ts#L281) | host `boxes`, `tight`; the rest forwarded to `runCmd` (the Options Arrange entries) |
+| Isolate Selection, Hide Selection | [package.json:640](../package.json#L640), [commands.ts:313](../src/host/commands.ts#L313) | forwarded: `runCmd('isolateSelection' | 'hideSelection')` (the selection, else the function right clicked; seeds stay) |
+| Show Hidden Neighbors... | [package.json:650](../package.json#L650), [commands.ts:308](../src/host/commands.ts#L308) | host quick pick: `hidden` minus the picked |
+| Collapse Class / Module / Package | [package.json:655](../package.json#L655), [commands.ts:457](../src/host/commands.ts#L457) | host `collapse(kinds)`: `collapsed` push |
+| Expand Container | [package.json:670](../package.json#L670), [commands.ts:476](../src/host/commands.ts#L476) | host: `collapsed` filter |
+| Group Module, Ungroup Module, Group Submodules | [package.json:675](../package.json#L675), [commands.ts:461](../src/host/commands.ts#L461) | host: `group`, `ungroup`; `dropMovesWithin` the container |
+| Re-arrange selected | [package.json:555](../package.json#L555), [commands.ts:314](../src/host/commands.ts#L314) | forwarded: `runCmd('rearrangeSelection')` |
+| Lock Position, Unlock Position | [package.json:695](../package.json#L695), [commands.ts:305](../src/host/commands.ts#L305) | forwarded: `runCmd('lock' | 'unlock')` |
+| Move Up One, Move Down One | [package.json:710](../package.json#L710), [commands.ts:497](../src/host/commands.ts#L497) | host `move(±1)`: `sibling` |
+| Tag... | [package.json:720](../package.json#L720), [commands.ts:481](../src/host/commands.ts#L481) | host: `tags` (a longer label widens its column) |
+| Straighten This Call | [package.json:725](../package.json#L725), [commands.ts:293](../src/host/commands.ts#L293) | forwarded: `runCmd('straighten')` (search order only) |
+| Isolate This Call, Isolate the Path Through This Call | [package.json:730](../package.json#L730), [commands.ts:294](../src/host/commands.ts#L294) | forwarded: `runCmd('callSubtree' | 'callPath')` |
+| canvas: Save (.gaffy), Autosave Graphs, Save as Text (.txt, .md), Refresh Language Server | [package.json:475](../package.json#L475), [commands.ts:378](../src/host/commands.ts#L378) | host: save, setting, export, `refresh` |
+| canvas: Group namespaces, Tight groups, Reset Layout, Re-arrange, Unlock all, Expand collapsed | [package.json:525](../package.json#L525), [commands.ts:281](../src/host/commands.ts#L281) | host `boxes`, `tight`; the rest forwarded to `runCmd` (the Options Arrange entries) |
 
 Outside the view:
 
@@ -97,7 +97,7 @@ Outside the view:
 |---|---|---|
 | editor, explorer: Show gaffy Tree | [commands.ts:205](../src/host/commands.ts#L205), [commands.ts:245](../src/host/commands.ts#L245) | `createView`: a new view, one level up and one down |
 | editor, explorer: Add to gaffy Tree | [commands.ts:210](../src/host/commands.ts#L210), [commands.ts:253](../src/host/commands.ts#L253) | seeds added and joined (`view.joins`: drawn with their call paths to the other seeds), one level up and one down (`view.open` both), `Session.refresh`, `Session.pathData` |
-| VS Code undo, redo; an edit of the .gaffy text | [editor.ts:652](../src/host/editor.ts#L652) | the webview receives the text (`state`) and redraws |
+| VS Code undo, redo; an edit of the .gaffy text | [editor.ts:662](../src/host/editor.ts#L662) | the webview receives the text (`state`) and redraws |
 | saving a source file; renaming a file | [extension.ts:68](../src/host/extension.ts#L68) | refresh of the views that show it |
 
 ## 2. Interpreters
@@ -133,7 +133,7 @@ Outside the view:
 | `anchorAt`, `render` | [main.ts:837](../src/webview/main.ts#L837) | - | no view change: pans so the function acted on keeps its screen spot (h30, h31) |
 | host `Session.update`, `write` | [editor.ts:130](../src/host/editor.ts#L130) | any | replaces the document text (host commands, language server data) |
 | host `collapse`, `expandContainer`, `move`, group commands | [commands.ts:452](../src/host/commands.ts#L452) | `collapsed`, `sibling`, `group`, `ungroup` | context menu changes made on the host |
-| host `Session.revalidate`, `expand`, `ask` | [editor.ts:499](../src/host/editor.ts#L499) | `graph`, `explored` | new calls from the language server: new functions appear where their sides are open |
+| host `Session.revalidate`, `expand`, `ask` | [editor.ts:505](../src/host/editor.ts#L505) | `graph`, `explored` | new calls from the language server: new functions appear where their sides are open |
 
 ## 3. Layout
 

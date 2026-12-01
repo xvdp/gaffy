@@ -161,9 +161,8 @@ export class LspProvider {
     /** Lean 4: build output of Lake packages instead of a language server (lean.ts). */
     readonly lean: LeanProvider;
 
-    /** `sharedRoot`: extension global storage (Lean: shared store of other packages' statements). */
-    constructor(private includeExternal: () => boolean, extensionPath?: string, sharedRoot?: string) {
-        this.lean = new LeanProvider(extensionPath, includeExternal, sharedRoot);
+    constructor(private includeExternal: () => boolean, extensionPath?: string) {
+        this.lean = new LeanProvider(extensionPath, includeExternal);
     }
 
     /** Function enclosing `pos` as a call hierarchy item (Python callers of a binding). */

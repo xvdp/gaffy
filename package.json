@@ -2,7 +2,7 @@
   "name": "gaffy",
   "displayName": "gaffy",
   "description": "Persistent, manipulable call graphs on a character grid, rendered with D3",
-  "version": "1.0.5",
+  "version": "0.1.5",
   "publisher": "xvdp",
   "license": "Apache-2.0",
   "repository": {
@@ -75,22 +75,7 @@
         "gaffy.leanKernel": {
           "type": "boolean",
           "default": true,
-          "description": "Lean: in trusted workspaces, gaffy's Lean worker (lake env lean --run, lean/v<x.y>/GaffyWorker.lean) reads the kernel data of the package in the background: declarations of open graphs first (statements, then proof status), then what they use, then the rest of the package; records kept in .baggy/gaffy/cache/lean/<package>/: proof status (∎ proved, sorry), declaration kinds, statements as LaTeX, checked uses (Options > Lean uses). Reads .olean files, builds nothing. Off: written uses from .ilean files only."
-        },
-        "gaffy.leanMathlib": {
-          "type": "string",
-          "enum": [
-            "idle",
-            "always",
-            "off"
-          ],
-          "default": "idle",
-          "enumDescriptions": [
-            "when nothing else is queued for a minute and the processors are mostly free",
-            "as soon as the packages are read",
-            "never: statements of other packages only when a graph or hover needs them"
-          ],
-          "description": "Lean: statements (LaTeX, English, docstrings) of every declaration of the packages a project depends on (Mathlib, ...), read by the Lean worker after the project, into a store shared by all projects on the same package versions (extension global storage)."
+          "description": "Lean: in trusted workspaces, gaffy's Lean worker (lean --run lean/v<x.y>/GaffyWorker.lean in the package's lake env) reads the kernel data in the background: declarations of open graphs first (statements, then proof status), then what they use, then the rest of the package; records of the package's declarations and of the Mathlib constants they use kept in .baggy/gaffy/cache/lean/<package>/: proof status (∎ proved, sorry), declaration kinds, statements as LaTeX, checked uses (Options > Lean uses). Reads .olean files, builds nothing. Off: written uses from .ilean files only."
         },
         "gaffy.leanMemoryGB": {
           "type": "number",
@@ -369,7 +354,7 @@
       },
       {
         "command": "gaffy.resetLayout",
-        "title": "Reset Layout: moves, locks, order",
+        "title": "Reset Layout",
         "category": "gaffy"
       },
       {
@@ -555,11 +540,6 @@
           "command": "gaffy.tightBoxes.checked",
           "when": "webviewId == 'gaffy.view' && webviewSection == 'canvas' && tight",
           "group": "3_arrange@2"
-        },
-        {
-          "command": "gaffy.resetView",
-          "when": "webviewId == 'gaffy.view' && webviewSection == 'canvas'",
-          "group": "3_arrange@3"
         },
         {
           "command": "gaffy.resetLayout",
@@ -946,6 +926,10 @@
         },
         {
           "command": "gaffy.addFile",
+          "when": "false"
+        },
+        {
+          "command": "gaffy.resetView",
           "when": "false"
         }
       ]
