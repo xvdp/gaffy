@@ -1,11 +1,13 @@
 # gaffy
 ## Call Hierarchy graph.
 
-Extends vscode `Call Hierarchy`, up, downstream and across languages. Generates persistent editable vector graphs extending D3 interactions, exportable as text in 'ASCII graph' style, UTF really.
+Extends vscode `Call Hierarchy`. Up and downstream call hierarchies as graphs that cross language barriers. Generates persistent editable vector graphs extending D3 interactions, exportable as text in 'ASCII graph' style, UTF really but I always called them ASCII graphs.
 
-Why D3. Because i like the look.
+Why D3. Because i like the look or because im a neophyte.
 
 Why ASCII style. Monospace text grid is the most portable format. It is compact and has high information content ratio.
+
+Why gaffy? because 42.
 
 ### Languages
 Supports `Python`, `TypeScript`, `JavaScript`, `Java`, `Rust`, `C`,`C++`, `CUDA`, `C#`, `Go`, `Kotlin`, `Swift`, `Dart`, relying on installed language servers. `Lean 4` from Lake build output. Partial support for `Slang`.  Partial cross language support across `pybind11`, `nanobind`, `wasm-bindgen`. More info in [docs/development.md](./docs/development.md#L4). Language Providers: [src/core/langs.ts](./src/core/langs.ts#L95)
@@ -21,12 +23,12 @@ Generates JSON graph interpreted by gaffy viewer. Default unsaved, `gaffy.autoSa
     <symbol>_<commit>.txt      saved on exported text
     cache/calls.json           cached language-server answers
     trace/<view>.jsonl         gaffy.trace log
-    style.json                 appearance: font, colors, labels, frames, call lines (Options set the rest per view)
+    style.json                 appearance: font, colors, labels, frames, call lines. Other style settings in Options.
 ```
 
 ## TODO:
-* **Not published as vscode extension because...**
-MS appears to think that I am not human. Perhaps I need an ai assisstant to pass the "are you human" tests.
+* **Not published yet as vscode extension because...**
+MS appears to think that I am not human. Perhaps I need an ai assisstant to pass the stupid human check. The quip is no joke.stupid human check
 * npm web version
 * link to commits ( currently only file on disk )
 * execution trace
@@ -64,11 +66,11 @@ VSCode context
 - RMB over a function in gaffy graph: inspect code functions, grouping, seeding, etc.
 
 gaffy context
-- RMB on the gaffy canvas. General fuynctions for the graph, Save, Export, clear. etc.
+- RMB on the gaffy canvas. General functions for the graph, Save, Export, clear. etc.
 - RMB over a file in the VS Code explorer. Show gaffy Tree, Add to gaffy Tree: all functions in the file, one level up and one down.
 - Top toolbar, Options. 
 
-Examples of interactions with 1, 3 and 5, below.
+Example interactions.
 
 
 ## VS Code tab > RMB over a function >  menu > 
@@ -82,7 +84,8 @@ Symbols:
  ────▶    expanded calls. Click on arrowheads collapse.
  ·─·─▶    call across languages.
  ····▶    Class members. Pylance patch to trace call paths across instanced classes.
-Click select and delete a closes callers. Shift-click extend selection. Further select options in gaffy canvas RMB menu. Code can be filtered by folders: Options > Folders.
+Click select and delete a closes callers. Shift-click extend selection. Other select options in RMB menu.
+Code can be filtered by folders in Options > Folders.
 ```
 
   &nbsp;<b> VS Code function RMB context --> gaffy window with D3 Vectors </b>&nbsp;
@@ -102,8 +105,8 @@ Adding a new `seed` to the tree expands and colours nodes on paths between seeds
   <img src="./images/gaffy_add.png" alt="The gaffy view it opens: Python callers reaching the CUDA function coord2Morton" width="52%" align="middle">
 </p> 
 
-### RMB over canvas e.g. Export as text
-Saves .txt and .md. Optionally links to git repo if it exists.
+### RMB over canvas e.g. Export as text (.txt and .md).
+Optionally links to git repo.
 
 <pre>
 ╭┄ milo ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
@@ -136,11 +139,11 @@ Saves .txt and .md. Optionally links to git repo if it exists.
 Other interactions should be mostly intuitive: function grouping, edge styles etc. Select a node and Delete, hides it. Shift+Click adds nodes to selection.
 
 ## Lean
-As GRH was proved when I was writing this, I added Lean target and changed a bit the visual syntax specifically for lean. Relies on the compiled lake output. 
+As GRH was proved when I was writing this, I added Lean target with modified the visual syntax and default. Relies on the compiled lake output. 
 
 * Arrow heads replaced by `::` for statements, `:=` theorems or lemmas, and `∎` when proved without `sorryAx`. 
-* mathlib toggle in toolbar. Types default is symbols suffixed to statements eg. $\mathbb{C}$, or optionally as nodes. When a property or part of a structure or type is used the lean partial name is used, e.g. `Complex.re` appears as $\text{Re}$.
-* Optional $LaTeX$ and English autotranslate of the lean statement on a hover window. Includes dependency listing. Parses built lean files to parse, so depending on the graph it can take a few seconds to update latex. Parses in preferential order, first the gaffy tree in view, then its reference tree, lastly the project. Cached in `.baggy/` folder, while much smaller than built lean, it only aesthetic non critical info so it should be`.gitignore`'d. 
+* mathlib toggle in toolbar. Types default is symbols suffixed to statements e.g. $\mathbb{C}$, or optionally as nodes. When a property or part of a structure or type is used, the lean partial name appears in the symbol field, e.g. `Complex.re` appears as $\text{Re}$.
+* Optional $LaTeX$ and English autotranslate of the lean statement on a hover window. Includes dependency listing. Parses built lean files, so depending on the graph size it can take a few seconds to update latex. Parses in preferential order, first the gaffy tree in view, then its reference tree, lastly the project. Cached in `.baggy/` folder, while much smaller than built lean, it is only aesthetic non critical info, so it should be `.gitignore`'d. 
 * Ungrouped default view. Caveat: lines tangle a bit as they stack vertically, the example below moved a few nodes.
 
 I don't know how useful this is but it has been a fun way for me to to read this proof. 
@@ -152,11 +155,11 @@ The example is from the `ghr-compact/` version of  https://github.com/lsernau/gr
 
 ## Layout debug, from Options menu
 
-Open ended graphs are always tangled, instead of using spring models I relied in heuristics, But those also tangle.
-To manage that theres a debug mode which allows individual heuristic rules to be turned off.
-The real solution would be a bit smarter optimization but thats for another day.
+Open ended graphs are always tangled, instead of using spring models I relied in heuristics, but those also tangle.
+To manage that there's a debug mode which allows individual heuristic rules to be turned off.
+The real solution would be a bit smarter optimization but that's for another day.
 
-- **Rules**: layout rule with switch, choice and parameters, saved with the graph. Includes links to [docs/heuristics.md](./docs/heuristics.md) and  to code. Terms: [docs/terms.md](./docs/terms.md).
+- **Rules**: layout rule with switch, choice and parameters, saved with graph. Includes links to [docs/heuristics.md](./docs/heuristics.md) and code. Terms: [docs/terms.md](./docs/terms.md).
 - **Actions**: objects moved, results and rules.
 - **Calls**: drawing logic. Branch, trunk, path search, search order, crossings, cost.
 
@@ -207,6 +210,6 @@ Leveraged claude. In the spirit of the idea of a call hierarchy tracer, features
 - [docs/ordering.md](./docs/ordering.md): view order functions: triggers, interpreters, layout/
 - [docs/terms.md](./docs/terms.md): glossary to ensure any gobledigook is clarifiable.
 - [docs/examples.md](./docs/examples.md): visual examples of heuristics.
-- [refs.bib](./refs.bib): bibliography built during the search for graph algorithms. Includes nonstandard fields `project`, `preprint`, `code`. Which I find are useful references.
+- [refs.bib](./refs.bib): bibliography built during the search for graph algorithms. Includes nonstandard fields `project`, `preprint`, `code`.
 
 
