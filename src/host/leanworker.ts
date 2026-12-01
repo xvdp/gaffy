@@ -94,6 +94,13 @@ export class LeanWork {
     private notifyRoots = new Set<string>();
     /** Fires with a package folder when records of its graphs, or its callers, arrive. */
     readonly onDidChange = this.changed.event;
+    private progressed = new vscode.EventEmitter<string>();
+    private progressTimer?: ReturnType<typeof setTimeout>;
+    private progressRoots = new Set<string>();
+    /** Memory pause in effect: its status text. */
+    private paused?: string;
+    /** Fires with a package folder after answers or a pause, at most once a second (progress bars of its views). */
+    readonly onProgress = this.progressed.event;
 
     constructor(private host: LeanWorkHost) {}
 
@@ -236,6 +243,37 @@ export class LeanWork {
         return { pending: done };
     }
 
+    /** Read state of a constant: statement and status known (or answered as not found). */
+    async state(pkg: WorkPkg, name: string): Promise<{ statement: boolean; status: boolean }> {
+        const pw = await this.pwOf(pkg);
+        const k = pkg.kernel!;
+        const c = k.consts.get(k.byName.get(name) ?? -1);
+        return { statement: k.tex.has(name) || pw.asked.has(name), status: (c?.axioms ?? -1) >= 0 || pw.askedA.has(name) };
+    }
+
+    /** Package progress: own modules with every declaration read (statement and status), of all; the pause, if any. */
+    async packageProgress(pkg: WorkPkg): Promise<{ done: number; total: number; paused?: string; failed?: boolean }> {
+        const pw = await this.pwOf(pkg);
+        if (pw.failed) return { done: 0, total: pw.fps.size, failed: true };
+        let done = 0;
+        for (const m of pw.fps.keys()) {
+            const f = pw.files.get(m);
+            if (f?.decls && f.decls.every((n) => this.ownValid(pw, m, n, true) || (pw.asked.has(n) && pw.askedA.has(n)))) done++;
+        }
+        return { done, total: pw.fps.size, paused: this.paused };
+    }
+
+    private progress(root: string): void {
+        this.progressRoots.add(root);
+        if (this.progressTimer) return;
+        this.progressTimer = setTimeout(() => {
+            this.progressTimer = undefined;
+            const roots = [...this.progressRoots];
+            this.progressRoots.clear();
+            for (const r of roots) this.progressed.fire(r);
+        }, 1000);
+    }
+
     private resolve(pw: Pw, name: string): void {
         const l = pw.waiters.get(name);
         if (!l) return;
@@ -297,14 +335,18 @@ export class LeanWork {
                 if (mem.others < this.threshold()) {
                     this.requeue(job);
                     if (mem.available < this.threshold() / 4) await this.stop();
-                    this.show(`$(watch) gaffy Lean: paused, ${mem.others.toFixed(0)} GB available to other programs (setting gaffy.leanMemoryGB: ${this.threshold()})`);
+                    this.paused = `paused: ${mem.others.toFixed(0)} GB available to other programs (gaffy.leanMemoryGB ${this.threshold()})`;
+                    this.progress(job.pw.pkg.root);
+                    this.show(`$(watch) gaffy Lean: ${this.paused}`);
                     await sleep(30_000);
                     continue;
                 }
                 const w = await this.ensure(job.pw);
                 if (!w) { job.pw.failed = true; this.releaseAll(job.pw); continue; }
-                this.progress(job);
+                if (this.paused) { this.paused = undefined; this.progress(job.pw.pkg.root); }
+                this.statusBar(job);
                 await this.run(w, job);
+                this.progress(job.pw.pkg.root);
                 this.flushSoon();
             }
         } finally {
@@ -333,7 +375,7 @@ export class LeanWork {
 
     private show(text: string): void { this.bar.text = text; this.bar.show(); }
 
-    private progress(job: Job): void {
+    private statusBar(job: Job): void {
         const pw = job.pw;
         const name = path.basename(pw.pkg.root);
         if (job.stage === 1) this.show(`$(sync~spin) gaffy Lean ${name}: graph`);

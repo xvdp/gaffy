@@ -34,6 +34,15 @@ export function activate(ctx: vscode.ExtensionContext): void {
             if (nodes.some((n) => n.key.startsWith('lean:') && inRoot(n.uri))) void s.refresh(undefined, 'revalidate');
         }
     }));
+    // Lean worker progress: progress bars of the views holding declarations of that package
+    ctx.subscriptions.push(provider.lean.onProgress((root) => {
+        const inRoot = (uri?: string) => !!uri && vscode.Uri.parse(uri).fsPath.startsWith(root);
+        for (const s of new Set(editor.sessions.values())) {
+            let nodes;
+            try { nodes = Object.values(s.doc().graph.nodes); } catch { continue; }
+            if (nodes.some((n) => n.key.startsWith('lean:') && inRoot(n.uri))) void s.leanProgress();
+        }
+    }));
     ctx.subscriptions.push(vscode.commands.registerCommand('gaffy.checkServers', () => showReport()));
     // notification of missing language servers for the workspace's languages (once per version)
     setTimeout(() => void checkOnStart(ctx).catch(() => undefined), 4000);

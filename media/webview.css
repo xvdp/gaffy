@@ -198,6 +198,12 @@ text { dominant-baseline: central; white-space: pre; }
 
 /* status line: language-server work (growing dots), refused action */
 #status.busy { color: var(--vscode-foreground); }
+/* Lean progress bar at the foot: files read for this view, then for the package */
+#leanbar { display: none; position: relative; height: 14px; border-top: 1px solid var(--vscode-panel-border); font-size: 10px; }
+#leanbar.on { display: block; }
+#leanbar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--vscode-progressBar-background, #0e70c0); opacity: 0.35; transition: width 0.4s; }
+#leanbar.paused .fill { background: var(--vscode-editorWarning-foreground, #cca700); }
+#leanbar .text { position: relative; padding: 0 8px; line-height: 14px; color: var(--vscode-descriptionForeground); white-space: nowrap; }
 #status.flash { color: var(--vscode-editorWarning-foreground, #cca700); }
 
 /* layout debugging (gaffy.debugLayout): flagged units, Heuristic Trace panel */

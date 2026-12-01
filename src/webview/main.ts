@@ -17,7 +17,7 @@ import type { BoxNode } from '../core/boxes';
 import { Debug, Decision, decisionLine, decisionsOf, SWITCHES, TITLES } from '../core/explain';
 import { mergeRules, parseRules, RuleConfig, Rules } from '../core/rules';
 import { DebugPanel } from './dbgpanel';
-import { buildScene, isStub, lockCell, pinPaths, rulesOf, Scene, siblingsOf, unitAnchor, unitMembers } from '../core/scene';
+import { buildScene, filterPaths, isStub, lockCell, rulesOf, Scene, siblingsOf, unfilterPaths, unitAnchor, unitMembers } from '../core/scene';
 import { Curve, E, glyphSet, N, S, Style, W } from '../core/style';
 import { splitTop } from '../core/langs';
 import { collapsedUnit, Depth, dropMovesWithin, excludedBy, globMatcher, isStandard, OpenSide, parseDoc, PathTest, ROOTS, serializeDoc, ViewDoc } from '../core/viewdoc';
@@ -196,6 +196,8 @@ window.addEventListener('message', (ev) => {
                 named: names(m.named).slice(0, 20), deps, pending: m.pending === true });
         }
         if (card && card.key === m.key) cardRender();
+    } else if (m.type === 'leanProgress') {
+        leanBar(m.view, m.pkg, typeof m.paused === 'string' ? m.paused : undefined);
     } else if (m.type === 'note') {
         note = m.text ?? '';
         status();
@@ -886,12 +888,6 @@ const markerUnknown = (k: NodeKey, side: 'up' | 'down') => !!scene?.unknown(k, s
  */
 function markerClick(k: NodeKey, side: 'up' | 'down') {
     why('markerClick', { key: k, side });
-    // one layer at a time with Paths between seeds only: the paths are all on screen; a side off them adds nothing
-    if (doc?.view.between && doc.view.arrange === 'grow' && !scene?.hiddenOn(k, side).length) {
-        flash(`cannot expand ${scene?.graph.nodes[k]?.name ?? k}(): its ${side === 'up' ? 'callers lead' : 'calls lead'} to no other seed `
-            + '(Paths between seeds only is on: Options > Call Expansion)');
-        return;
-    }
     if (opensHere(k, side)) { setSide(k, side, true, true); return; }
     restoreHidden(k, side);
 }
@@ -1869,8 +1865,6 @@ function setArrange(to: 'grow' | 'auto') {
         return;
     }
     const v = doc.view;
-    // Paths between seeds only: the reveal is the paths (revealPaths), open sides wait for it to turn off
-    if (v.between) { commit((x) => { x.view.arrange = 'grow'; }); return; }
     const within = (l: number, d: Depth) => d === 'all' || l < d;
     const open: Record<NodeKey, OpenSide> = {};
     for (const k of rev.visible) {
@@ -1925,8 +1919,9 @@ function hideWhy() { select('#why').classed('on', false).selectAll('*').remove()
 
 
 /**
- * Paths between seeds only. One layer at a time, turned off: the paths on screen stay (`pinned`), every side
- * closed, so nothing opens by itself; turned on: the paths of the whole graph, `pinned` dropped.
+ * Filter paths: between seeds. Turned on, one active pass (core/scene.ts `filterPaths`: open sides closed, or call
+ * depths 0; the seeds and their connecting paths remain), then a passive filter (the paths stay drawn, seeds added
+ * bring their paths only, >> and the call depths open as usual); turned off, the paths on screen stay (`unfilterPaths`).
  */
 function toggleBetween() {
     if (!doc || !scene) return;
@@ -1934,11 +1929,9 @@ function toggleBetween() {
     // the focused function, else the first seed drawn, keeps its spot on screen
     const still = [focusKey, ...doc.view.seeds].find((x) => x && scene!.placement.pos.has(x));
     if (still) anchorAt(still);
-    const grow = doc.view.arrange === 'grow';
     commit((x) => {
-        if (!x.view.between) { x.view.between = true; delete x.view.pinned; return; }
-        if (grow) pinPaths(x, excludes, outside());
-        else delete x.view.between;
+        if (!x.view.between) filterPaths(x);
+        else unfilterPaths(x, excludes, outside());
     });
 }
 
@@ -2007,9 +2000,9 @@ function toolbar() {
                 act: () => setArrange('grow') },
             { label: 'Global Toolbar: + - call depth - +', title: 'caller and called levels from the toolbar; the same picture, no opening or closing of single functions', on: v.arrange !== 'grow',
                 act: () => setArrange('auto') },
-            { label: 'Paths between seeds only', check: true, title: v.arrange === 'grow'
-                ? 'draw only functions on call paths from one seed to another, any number of calls, as far as the graph data reaches; seeds always; >> opens nothing. Off: the paths stay, nothing else opens'
-                : 'draw only functions on call paths from one seed to another (the call depths set how far paths are searched); seeds always',
+            { label: 'Filter paths: between seeds', check: true, title: v.arrange === 'grow'
+                ? 'on: the call paths between seeds are drawn, any number of calls; turning it on clears every function off those paths once; while on, a seed added brings only its paths to the other seeds, >> opens as usual. Off: the paths stay'
+                : 'on: the call paths between seeds are drawn; turning it on sets the call depths to 0 once; while on, a seed added brings only its paths to the other seeds, the toolbar depths open as usual. Off: the paths stay',
             on: !!v.between, act: toggleBetween },
         ] },
         // Lean views: which uses the lines draw (host/lean.ts); how the hover shows a statement
@@ -2149,7 +2142,8 @@ function status() {
         const { caller, called } = asCall(unkey([...selCalls][0]));
         parts.push(`call ${scene.graph.nodes[caller]?.name ?? caller}() → ${scene.graph.nodes[called]?.name ?? called}()`);
     } else if (selCalls.size) parts.push(`${selCalls.size} calls selected`);
-    parts.push(v.between ? 'Locked: paths between seeds' : v.arrange === 'grow' ? '>> Individual' : '+ - Full layer');
+    parts.push(v.arrange === 'grow' ? '>> Individual' : '+ - Full layer');
+    if (v.between) parts.push('Filter: paths between seeds');
     if (settings.debugLayout) {
         const n = decisions.filter((d) => d.flag).length;
         const off = rulesOff();
@@ -2163,6 +2157,26 @@ function status() {
     if (note) parts.push(note);
     if (!busy && doc.updated) parts.push(`built ${new Date(doc.updated).toLocaleString()}${doc.commit ? ` at ${doc.commit}` : ''}`);
     el.text(parts.join(' · '));
+}
+
+const pair = (x: unknown): [number, number] | undefined =>
+    (Array.isArray(x) && x.length === 2 && x.every((n) => Number.isInteger(n) && n >= 0) ? [x[0], x[1]] : undefined);
+
+/**
+ * Lean progress bar at the foot (host/lean.ts `progress`): files of this view read (statement and status of each of its
+ * declarations), then files of the package; hidden when both are complete or the view holds no Lean declaration.
+ */
+function leanBar(viewIn: unknown, pkgIn: unknown, paused?: string) {
+    const bar = select('#leanbar');
+    const view = pair(viewIn), pkg = pair(pkgIn);
+    const viewOpen = !!view && view[0] < view[1], pkgOpen = !!pkg && pkg[0] < pkg[1];
+    if (!viewOpen && !pkgOpen) { bar.classed('on', false); return; }
+    const [d, t] = viewOpen ? view! : pkg!;
+    bar.classed('on', true).classed('paused', !!paused);
+    bar.select('.fill').style('width', `${t ? Math.round((100 * d) / t) : 0}%`);
+    const parts = [view ? `this view ${view[0]}/${view[1]} files` : '', pkg ? `package ${pkg[0]}/${pkg[1]} files` : '', paused ?? ''].filter(Boolean);
+    bar.select('.text').text(`Lean records: ${parts.join(' · ')}`);
+    bar.attr('title', 'gaffy\'s Lean worker reads statements and status: the declarations of this view first, then the rest of the package');
 }
 
 /** Progress line over the graph while a build runs. */

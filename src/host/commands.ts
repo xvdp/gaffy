@@ -199,6 +199,8 @@ export function registerCommands(ctx: vscode.ExtensionContext, editor: GaffyEdit
         await showCallHierarchy(direction);
         const doc = emptyDoc(s.node.name, { seeds: [s.key], direction, depth: cfg().get<number>('depth') ?? 4 });
         doc.graph.nodes = s.acc;
+        // Filter paths: between seeds on: seeds added later bring their paths only (core/scene.ts `filterPaths`)
+        doc.view.between = true;
         await createView(s.uri, s.node.name, doc, direction === 'both' ? { depthUp: 1, depthDown: 1 } : {}, true);
     };
 

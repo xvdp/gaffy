@@ -74,9 +74,12 @@ export class LeanProvider {
     /** Fires with a package folder when kernel records of its graphs, or its callers, arrive. */
     readonly onDidChange = this.changed.event;
     private work: LeanWork;
+    /** Fires with a package folder after Lean worker answers or a pause (progress bars of its views). */
+    readonly onProgress: vscode.Event<string>;
 
     constructor(private extensionPath: string | undefined, private includeExternal: () => boolean) {
         this.work = new LeanWork({ lake: () => this.lake(), script: (tc) => this.workerScript(tc), warn: (id, t) => this.warnOnce(id, t) });
+        this.onProgress = this.work.onProgress;
         this.work.onDidChange((root) => {
             for (const p of this.pkgs.values()) void p.then((pkg) => { if (pkg?.root === root) pkg.kernelUsers = undefined; });
             this.changed.fire(root);
@@ -330,6 +333,47 @@ export class LeanProvider {
         // not read yet: asked first (worker stage 1)
         if (!k?.tex.has(name) || !ci || ci.axioms < 0) this.work.want(pkg, [{ name, module }]);
         return key;
+    }
+
+    /**
+     * Read progress of a view: its files (Lean modules holding its declarations) whose declarations on the view all have
+     * a statement and a status, of all its files; the packages' own modules read, of all; the worker's pause, if any.
+     * Undefined without Lean declarations.
+     */
+    async progress(nodes: GNode[]): Promise<{ view: [number, number]; pkg: [number, number]; paused?: string } | undefined> {
+        // no worker (untrusted workspace, gaffy.leanKernel off): no progress to show
+        if (!vscode.workspace.isTrusted || vscode.workspace.getConfiguration('gaffy').get<boolean>('leanKernel') === false) return undefined;
+        const files = new Map<string, { pkg: Pkg; names: string[] }>();
+        for (const n of nodes) {
+            if (!LeanProvider.isKey(n.key) || !n.qual || !n.uri || !n.module || n.kind === 'module' || n.kind === 'folder' || (n.kind === 'class' && !n.decl)) continue;
+            const pkg = await this.projectOf(vscode.Uri.parse(n.uri));
+            if (!pkg) continue;
+            const id = `${pkg.root}\u0000${n.module}`;
+            const f = files.get(id) ?? { pkg, names: [] };
+            f.names.push(n.qual);
+            files.set(id, f);
+        }
+        if (!files.size) return undefined;
+        let done = 0;
+        const pkgs = new Set<Pkg>();
+        for (const f of files.values()) {
+            pkgs.add(f.pkg);
+            await this.kernelFor(f.pkg, false);
+            let ok = true;
+            for (const name of f.names) {
+                const st = await this.work.state(f.pkg, name);
+                if (!st.statement || !st.status) { ok = false; break; }
+            }
+            if (ok) done++;
+        }
+        let pd = 0, pt = 0;
+        let paused: string | undefined;
+        for (const pkg of pkgs) {
+            const p = await this.work.packageProgress(pkg);
+            if (p.failed) return undefined;
+            pd += p.done; pt += p.total; paused ??= p.paused;
+        }
+        return { view: [done, files.size], pkg: [pd, pt], paused };
     }
 
     /** Declarations of an open graph (stage 1 of the worker): those not read yet. */

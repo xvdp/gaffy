@@ -91,7 +91,7 @@ src/core/             TypeScript, no VS Code API: runs in the host (export), the
   settle.ts             moved units the picture grew into: nearest clear offset, least displacement first
   rules.ts              rule registry: id, stage, text, switch, alternatives, parameters; configuration layers (defaults, legacy style keys, style.json `rules`, view `rules`)
   rules.lines.ts        generated: code sites per rule (npm run heuristics)
-  paths.ts              calls to ask for the call paths between seeds (added seeds, Paths between seeds only)
+  paths.ts              calls to ask for the call paths between seeds (added seeds, Filter paths: between seeds)
   explain.ts            layout debugging: decision log and flags
   grid.ts               character grid, A* routing, glyphs (call kinds), text export
   bindings.ts           binding declarations parsed from source text (pybind11, nanobind, torch, slangpy, wasm-bindgen)

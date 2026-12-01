@@ -96,7 +96,7 @@ Click select and delete a closes callers. Shift-click extend selection. Further 
 `Add to gaffy Tree`  # adds a new `seed` to the tree, expanding and colouring nodes on paths between seeds.
 ```
 
-Note, adding a new seed node opens any path that exists between seeds,  and also expands callers and called functions of the new seed. To show only the connections as in image below toggle `Options > Path between seeds only`. Turning that off allows to expand the tree again.
+Note, adding a new seed node opens any path that exists between seeds,  and also expands callers and called functions of the new seed. To show only the connections as in image below toggle `Options > Filter paths: between seeds`: turning it on clears the nodes off the paths once; while on, a new seed adds only its paths, and `>>` still expands callers and called.
 
 <p align="left">
   <img src="./images/gaffy_amenu.png" alt="Editor right click on a function: gaffy> Call Hierarchy (up)" width="47%" align="middle">
@@ -168,9 +168,9 @@ Other interactions should be mostly intuitive: function grouping, edge styles et
 As GRH was proved when I was writing this, I added Lean target and changed a bit the visual syntax specifically for lean. Relies on the compiled lake output. 
 
 Specific to lean.
-* Arrow heads replaced by `::` for statements, `:=` theorems or lemmas, and `∎` when prooved without `sorryAx`. 
-* mathlib toggle in toolbar. Types definitions can be shown as nodes or optionally as eggyolk colored symbol suffixes to statements.
-* Optional $LaTeX$ and English autotranslate of the lean statement on a hover window. Includes dependency listing. Copiable. Parsing matlib into latex is done in preferential order, first the gaffy tree initialized, then its complete reference tree, and finally the entire mathlib, and stored in `.baggy/` folder. Ensure it is `.gitignore`'d. **# TODO: better strategy.** As I read into lean infoview, I'll improve this.
+* Arrow heads replaced by `::` for statements, `:=` theorems or lemmas, and `∎` when proved without `sorryAx`. 
+* mathlib toggle in toolbar. Types default is symbols suffixed to statements eg. $\mathbb{C}$, or optionally as nodes. When a property or part of a structure or type is used the lean partial name is used, e.g. `Complex.re` appears as $\text{Re}$.
+* Optional $LaTeX$ and English autotranslate of the lean statement on a hover window. Includes dependency listing. Copiable. This requires lean files to parse, so depending on the graph it can take a few seconds. Parsing is done in preferential order, first the gaffy tree in view is initialized, then its complete reference tree, and cached in `.baggy/` folder. The cache is much s,msaller than that of the built lean but as non critical info, should be`.gitignore`'d. 
 * Ungrouped default view. Caveat: lines tangle a bit as they stack vertically, the example below moved a few nodes.
 
 I don't know how useful this is but it has been a fun way for me to to read the proof. 

@@ -86,8 +86,8 @@ export class Session {
     /**
      * Adds seeds (editor and explorer: Add to gaffy Tree, `open` true; graph: Make Seed in a frozen view): joined
      * (`view.joins`: drawn with their call paths to the other seeds), closed, or with `open` one level up and one
-     * down; a frozen view unfreezes in the same edit, so the language server is asked for the seeds' calls and the
-     * paths (revalidate, Session.pathData).
+     * down unless Filter paths: between seeds is on (paths only); a frozen view unfreezes in the same edit, so the
+     * language server is asked for the seeds' calls and the paths (revalidate, Session.pathData).
      */
     async addSeed(key: NodeKey | NodeKey[], nodes: Record<NodeKey, GNode> = {}, open = false): Promise<void> {
         const keys = Array.isArray(key) ? key : [key];
@@ -98,7 +98,8 @@ export class Session {
             Object.assign(d.graph.nodes, nodes);
             for (const k of keys) {
                 if (!d.view.seeds.includes(k)) { d.view.seeds.push(k); d.view.joins = [...(d.view.joins ?? []), k]; }
-                if (open) d.view.open = { ...(d.view.open ?? {}), [k]: 'both' };
+                // Filter paths: between seeds on: the seed brings its paths to the other seeds only
+                if (open && !d.view.between) d.view.open = { ...(d.view.open ?? {}), [k]: 'both' };
             }
             if (thaw) { d.view.live = this.opening.id; localOptions(d, style!, cfg); }
         });
@@ -150,6 +151,15 @@ export class Session {
         void this.panel.webview.postMessage({ type: 'state', text: this.document.getText(), name: this.name, style, exclude, settings, busy: this.busy });
         // Lean declarations of the view: read first by the Lean worker (host/leanworker.ts, stage 1)
         try { void this.host.provider.lean.wantGraph(Object.values(this.doc().graph.nodes)); } catch { /* invalid JSON: nothing to ask */ }
+        void this.leanProgress();
+    }
+
+    /** Lean read progress of the view (host/lean.ts `progress`): the webview's progress bar; none without Lean declarations. */
+    async leanProgress(): Promise<void> {
+        let nodes;
+        try { nodes = Object.values(this.doc().graph.nodes); } catch { return; }
+        const p = await this.host.provider.lean.progress(nodes).catch(() => undefined);
+        void this.panel.webview.postMessage({ type: 'leanProgress', view: p?.view, pkg: p?.pkg, paused: p?.paused });
     }
 
     private queue: Promise<void> = Promise.resolve();
@@ -439,7 +449,7 @@ export class Session {
         return this.urgent(async () => {
             const doc = this.doc();
             const near = this.unaskedPairs(doc, frontierOf(doc, this.opts().exclude, this.opts().outside)).length > 0;
-            // a joined seed, or Paths between seeds only, without a path in the stored calls (core/paths.ts)
+            // a joined seed, or with Filter paths: between seeds any seed, without a path in the stored calls (core/paths.ts)
             if (!near && !pathPairs(doc).length) return;
             await this.progress(async (show, token) => {
                 if (near) await this.neighbors(show, token);
@@ -727,6 +737,7 @@ export class GaffyEditor implements vscode.CustomTextEditorProvider {
 <div id="toolbar"></div>
 <div id="banner"></div>
 <svg id="graph" tabindex="0"></svg>
+<div id="leanbar"><div class="fill"></div><span class="text"></span></div>
 <div id="status"></div>
 <script nonce="${nonce}" src="${js}"></script>
 </body>

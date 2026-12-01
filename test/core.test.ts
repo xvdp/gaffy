@@ -7,7 +7,7 @@ import { GNode, plain, visible } from '../src/core/model';
 import { buildScene, isStub, Scene, unitAnchor, unitMembers } from '../src/core/scene';
 import { deepMerge, DEFAULT_STYLE, glyphSet, Style } from '../src/core/style';
 import { boxUnit, collapsedUnit, dropMovesWithin, excludedBy, globMatcher, isBuilt, parseDoc, serializeDoc, ViewDoc, ViewSpec } from '../src/core/viewdoc';
-import { frontierOf, pinPaths } from '../src/core/scene';
+import { filterPaths, frontierOf, pinPaths, unfilterPaths } from '../src/core/scene';
 import { Decision } from '../src/core/explain';
 import { fixtureDoc, k, KAZOO, MOO, STAR } from './fixtures';
 import { invariants } from './invariants';
@@ -776,11 +776,18 @@ describe('only paths between seeds', () => {
     const doc = (between: boolean) => fixtureDoc(edges, { seeds: [k('m:a'), k('m:c')], direction: 'both', arrange: 'auto', depthUp: 'all', depthDown: 'all', ...(between ? { between } : {}) });
     const names = (sc: Scene) => [...sc.vg.nodes.keys()].filter((x) => !x.startsWith('⋯')).map((x) => x.split('#').pop()).sort();
 
-    it('between draws the seeds and the functions on call paths from one to another', () => {
+    it('full layout, Filter paths: turned on, depths 0 leave the seeds and their paths; the depths open as usual', () => {
         expect(names(buildScene(doc(false), flat()))).toEqual(['a', 'b', 'c', 'd', 'e']);
-        const sc = buildScene(doc(true), flat());
+        // on without the active pass (a view created with it on): the call depths draw as usual
+        expect(names(buildScene(doc(true), flat()))).toEqual(['a', 'b', 'c', 'd', 'e']);
+        const d = doc(false);
+        filterPaths(d);
+        expect([d.view.between, d.view.depthUp, d.view.depthDown]).toEqual([true, 0, 0]);
+        const sc = buildScene(d, flat());
         invariants(sc);
         expect(names(sc)).toEqual(['a', 'b', 'c']);
+        d.view.depthDown = 1;
+        expect(names(buildScene(d, flat()))).toEqual(['a', 'b', 'c', 'd']);
     });
 
     it('parseDoc keeps between: true only', () => {
@@ -792,12 +799,29 @@ describe('only paths between seeds', () => {
     const long: [string, string][] = [['m:a', 'm:b'], ['m:b', 'm:f'], ['m:f', 'm:g'], ['m:g', 'm:c'], ['m:a', 'm:d'], ['m:e', 'm:c']];
     const grow = (v: Partial<ViewSpec>) => fixtureDoc(long, { seeds: [k('m:a'), k('m:c')], direction: 'both', arrange: 'grow', open: {}, ...v });
 
-    it('one layer at a time: between draws paths of any length, with markers on the paths', () => {
-        const sc = buildScene(grow({ between: true }), flat());
+    it('one layer at a time, Filter paths on: paths of any length drawn; >> opens as usual', () => {
+        const closed = { [k('m:a')]: 'none' as const, [k('m:c')]: 'none' as const };
+        const sc = buildScene(grow({ between: true, open: closed }), flat());
         invariants(sc);
         expect(names(sc)).toEqual(['a', 'b', 'c', 'f', 'g']);
-        expect(sc.hasMore(k('m:a'), 'down')).toBe(true);          // d: off the paths
+        expect(sc.hasMore(k('m:a'), 'down')).toBe(true);          // d: off the paths, behind a marker
         expect([...sc.paths].map((x) => x.split('#').pop()).sort()).toEqual(['b', 'f', 'g']);
+        // a side opened while the filter is on: its functions come in
+        expect(names(buildScene(grow({ between: true, open: { ...closed, [k('m:a')]: 'down' } }), flat()))).toEqual(['a', 'b', 'c', 'd', 'f', 'g']);
+    });
+
+    it('Filter paths turned on: one active pass closes every side and drops pins; turned off: the paths stay pinned', () => {
+        const d = grow({ open: { [k('m:a')]: 'both', [k('m:b')]: 'down' }, pinned: [k('m:e')] });
+        filterPaths(d);
+        expect(d.view.between).toBe(true);
+        expect(d.view.open).toEqual({ [k('m:a')]: 'none', [k('m:c')]: 'none' });
+        expect(d.view.pinned).toBeUndefined();
+        expect(names(buildScene(d, flat()))).toEqual(['a', 'b', 'c', 'f', 'g']);
+        d.view.open = { ...d.view.open, [k('m:a')]: 'down' };
+        unfilterPaths(d);
+        expect(d.view.between).toBeUndefined();
+        expect(d.view.pinned!.map((x) => x.split('#').pop()).sort()).toEqual(['b', 'f', 'g']);
+        expect(names(buildScene(d, flat()))).toEqual(['a', 'b', 'c', 'd', 'f', 'g']);
     });
 
     it('pinPaths: the paths of the graph pinned, seeds closed, between off (giddy views after the first build)', () => {

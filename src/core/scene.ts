@@ -168,9 +168,7 @@ export function buildScene(doc: ViewDoc, style: Style, exclude: readonly PathTes
     const grows = view.arrange === 'grow';
     const cut = new Set(grows ? (view.cut ?? []).map(([a, b]) => cutKey(a, b)) : []);
     const rev = revealView(vq, doc);
-    // `between`, full view: drawn are the revealed functions on seed-to-seed call paths; fetching and markers use
-    // all revealed. One layer at a time: the reveal is the paths (revealPaths)
-    const keep = view.between && !grows ? onPaths(vq, rev.visible, seedsIn(vq, doc)) : rev.visible;
+    const keep = rev.visible;
     let vg = keep.size < vq.nodes.size ? induced(vq, keep) : vq;
     if (cut.size) vg = dropCalls(vg, cut);
     // marker: allowed side with an off-screen neighbor (closed, beyond depth, hidden, cut)
@@ -441,16 +439,17 @@ function revealView(vq: VGraph, doc: ViewDoc): Reveal {
     const paths = () => joined.flatMap((j) => [j, ...pathsThrough(vq, j, seeds, cut)]);
     if (v.arrange !== 'grow') {
         const depthSeeds = seeds.filter((s) => !joined.includes(s));
-        const rev = withPinned(revealDepth(vq, depthSeeds, v.depthUp, v.depthDown, v.depthRule), paths());
+        const rev = withPinned(revealDepth(vq, depthSeeds, v.depthUp, v.depthDown, v.depthRule), [...paths(), ...(v.between ? pathVertices(vq, seeds, cut) : [])]);
         for (const j of joined) {
             const side = v.open?.[j];
             if (side && side !== 'none') mergeReveal(rev, revealDepth(vq, [j], opens(side, 'up') ? 1 : 0, opens(side, 'down') ? 1 : 0, 'shortest'));
         }
         return rev;
     }
-    if (v.between) return revealPaths(vq, seeds, cut);
+    // Filter paths: between seeds: the seeds' connecting paths drawn (pinned); sides open as usual
+    const between = v.between ? pathVertices(vq, seeds, cut) : [];
     const open = { ...Object.fromEntries(joined.map((j) => [j, 'none' as const])), ...(v.open ?? {}) };
-    return reveal(vq, seeds, open, v.direction, cut, [...(v.pinned ?? []), ...paths()]);
+    return reveal(vq, seeds, open, v.direction, cut, [...(v.pinned ?? []), ...paths(), ...between]);
 }
 
 function revealOf(doc: ViewDoc, exclude: readonly PathTest[], external: boolean | Outside): Reveal {
@@ -458,14 +457,43 @@ function revealOf(doc: ViewDoc, exclude: readonly PathTest[], external: boolean 
     return revealView(quotient(doc.graph, new Set(v.collapsed), new Set([...v.hidden, ...excludedKeys(doc, exclude, external)]), v.seeds, typeKeys(doc)), doc);
 }
 
+/** Vertices on call paths between seeds, any number of calls, seeds left out. */
+function pathVertices(vq: VGraph, seeds: readonly NodeKey[], cut: ReadonlySet<string>): NodeKey[] {
+    const s = new Set(seeds);
+    return [...revealPaths(vq, seeds, cut).visible].filter((k) => !s.has(k));
+}
+
+/** Paths between the seeds in a view's graph, the view's exclusions applied. */
+function pathsOf(doc: ViewDoc, exclude: readonly PathTest[], external: boolean | Outside): NodeKey[] {
+    const v = doc.view;
+    const vq = quotient(doc.graph, new Set(v.collapsed), new Set([...v.hidden, ...excludedKeys(doc, exclude, external)]), v.seeds, typeKeys(doc));
+    return pathVertices(vq, seedsIn(vq, doc), new Set((v.cut ?? []).map(([a, b]) => cutKey(a, b))));
+}
+
 /**
- * Paths between seeds only, turned off one layer at a time: the paths on screen stay (`pinned`), every seed side
- * closed, so nothing opens by itself; `between` and `pinPaths` dropped.
+ * Filter paths: between seeds turned on: one active pass, so the seeds and their connecting paths remain (one layer
+ * at a time: every open side closed; full layout: call depths 0), earlier pins dropped; from then on the paths
+ * stay drawn, sides and depths open as usual, and seeds added bring their paths only (host/editor.ts `addSeed`).
+ */
+export function filterPaths(doc: ViewDoc): void {
+    doc.view.between = true;
+    if (doc.view.arrange === 'grow') doc.view.open = Object.fromEntries(doc.view.seeds.map((s) => [s, 'none' as const]));
+    else { doc.view.depthUp = 0; doc.view.depthDown = 0; }
+    delete doc.view.pinned;
+}
+
+/** Filter paths: between seeds turned off: the paths on screen stay (`pinned`), sides and depths as they are. */
+export function unfilterPaths(doc: ViewDoc, exclude: readonly PathTest[] = [], external: boolean | Outside = true): void {
+    doc.view.pinned = [...new Set([...(doc.view.pinned ?? []), ...pathsOf(doc, exclude, external)])];
+    delete doc.view.between;
+}
+
+/**
+ * giddy's views after the first build, one layer at a time: the paths between seeds pinned, every seed side closed,
+ * so nothing opens by itself; `between` and `pinPaths` dropped.
  */
 export function pinPaths(doc: ViewDoc, exclude: readonly PathTest[] = [], external: boolean | Outside = true): void {
-    const shown = revealOf(doc, exclude, external).visible;
-    const seeds = new Set(doc.view.seeds);
-    doc.view.pinned = [...shown].filter((k) => !seeds.has(k));
+    doc.view.pinned = pathsOf(doc, exclude, external);
     doc.view.open = Object.fromEntries(doc.view.seeds.map((s) => [s, 'none' as const]));
     delete doc.view.between;
     delete doc.view.pinPaths;
