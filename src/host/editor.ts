@@ -469,7 +469,7 @@ export class Session {
             await this.progress(async (show, token) => {
                 let doc = this.doc();
                 const dirs: ('in' | 'out')[] = doc.view.direction === 'both' ? ['in', 'out'] : [doc.view.direction];
-                await this.ask(this.unasked(doc, doc.view.seeds, dirs), 'cached', 'first layer', show, token);
+                await this.ask(this.unasked(doc, doc.view.seeds, dirs), 'cached', 'first layer', show, token, false);
                 await this.neighbors(show, token);
                 const bg = this.background(token);
                 try {
@@ -545,7 +545,8 @@ export class Session {
             const neighbors = this.unaskedPairs(doc, frontierOf(doc, this.opts().exclude, this.opts().outside));
             if (visStale.length || neighbors.length) {
                 await this.progress(async (show, token) => {
-                    await this.ask(visStale, force ? 'fresh' : 'cached', force ? 'asking the language server' : 'updating changed files', show, token);
+                    // on-screen pairs: never bound by gaffy.maxNodes (a refresh or external code turned on asks them all)
+                    await this.ask(visStale, force ? 'fresh' : 'cached', force ? 'asking the language server' : 'updating changed files', show, token, false);
                     await this.neighbors(show, token);
                 });
             }
@@ -646,6 +647,11 @@ export class GaffyEditor implements vscode.CustomTextEditorProvider {
                 this.trace.change(e.document, e.reason).catch(() => { /* not recorded */ });
             }
         }));
+    }
+
+    /** A view saved from untitled (Save (.gaffy)): its next opening live, not frozen. */
+    keepLive(uri: vscode.Uri): void {
+        this.openings.set(uri.toString(), { id: randomBytes(8).toString('hex'), built: false, panels: 0 });
     }
 
     async resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): Promise<void> {

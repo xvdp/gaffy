@@ -471,6 +471,8 @@ function render() {
         showError(`layout failed: ${(e as Error).message}`);
         return;
     }
+    // one layer at a time only: a view in full layout turns over once, the same picture (commit renders again)
+    if (doc.view.arrange !== 'grow') { toOneLayer(); return; }
     const sc = scene;
     const g = sc.grid;
     const grows = doc.view.arrange === 'grow';
@@ -1843,27 +1845,15 @@ function folders(): { path: string; label: string; excluded: boolean }[] {
     return [...set].filter((p) => !hiddenDir(p)).sort().map((p) => ({ path: p, label: p.split('/').pop()!, excluded: ex(`${p}/x`) }));
 }
 
-/** Deepest caller (`up`) or called (`down`) level on screen. */
-function levelOf(side: 'up' | 'down'): number {
-    let m = 0;
-    for (const [k, l] of scene?.rev.level ?? []) if (scene!.rev.allowed.get(k) === side) m = Math.max(m, l);
-    return m;
-}
-
 /**
- * Switches one layer at a time ⇄ full, keeping what is on screen: full takes the deepest shown caller and
- * called levels as call depths; one layer at a time opens each shown vertex's sides whose next level lies
- * within them.
+ * A view in full layout (`arrange: 'auto'`: written before one layer at a time became the only mode, or by a script)
+ * turned one layer at a time, the same picture: each shown function's sides open whose next level lies within the
+ * call depths.
  */
-function setArrange(to: 'grow' | 'auto') {
-    if (!doc || !scene || doc.view.arrange === to) return;
-    why('setArrange', { to });
+function toOneLayer() {
+    if (!doc || !scene || doc.view.arrange === 'grow') return;
+    why('toOneLayer', {});
     const rev = scene.rev;
-    if (to === 'auto') {
-        const up = levelOf('up'), down = levelOf('down');
-        commit((x) => { x.view.arrange = 'auto'; x.view.depthUp = up; x.view.depthDown = down; });
-        return;
-    }
     const v = doc.view;
     const within = (l: number, d: Depth) => d === 'all' || l < d;
     const open: Record<NodeKey, OpenSide> = {};
@@ -1935,16 +1925,6 @@ function toggleBetween() {
     });
 }
 
-/** Full: one side's call depth; `all` keeps every level the data holds. */
-function setDepth(side: 'up' | 'down', d: Depth | ((n: number) => number)) {
-    why('setDepth', { side, depth: typeof d === 'function' ? 'step' : d });
-    commit((x) => {
-        const cur = side === 'up' ? x.view.depthUp : x.view.depthDown;
-        const next = typeof d === 'function' ? Math.max(0, d(cur === 'all' ? levelOf(side) : cur)) : d;
-        if (side === 'up') x.view.depthUp = next; else x.view.depthDown = next;
-    });
-}
-
 function toolbar() {
     if (!doc || !style) return;
     pageContext();
@@ -1957,27 +1937,12 @@ function toolbar() {
     const isolated = removed > 0;
     const canIsolate = selCalls.size > 0 || selected.size > 0;
 
-    // full: `all` `+` `−` callers  call depth   `−` `+` `all`
-    const depthBtns = (side: 'up' | 'down'): Btn[] => {
-        const d = side === 'up' ? v.depthUp : v.depthDown;
-        const who = side === 'up' ? 'caller' : 'called';
-        const all: Btn = { label: 'all', title: `every ${who} level`, on: d === 'all', act: () => setDepth(side, 'all') };
-        const plus: Btn = { label: '+', title: `one ${who} level more`, disabled: d === 'all', act: () => setDepth(side, (n) => n + 1) };
-        const minus: Btn = { label: '−', title: `one ${who} level less`, disabled: d === 0, act: () => setDepth(side, (n) => n - 1) };
-        const num: Btn = { label: d === 'all' ? `${levelOf(side)}` : `${d}`, title: `${who} levels shown`, text: true, act: () => {} };
-        return side === 'up' ? [all, plus, minus, num] : [num, minus, plus, all];
-    };
     const bar: Btn[] = [
         ...(settings.held ? [{ label: 'Unfreeze', on: true, title: `opened frozen: no language-server updates, settled moves not written${doc.updated ? `; built ${new Date(doc.updated).toLocaleString()}${doc.commit ? ` at commit ${doc.commit}` : ''}` : ''}. Click to unfreeze (Ctrl+Z freezes again)`,
             act: () => api.postMessage({ type: 'hold', on: false }) }] : []),
         isolated
             ? { label: `Show all (${removed})`, title: 'show every hidden function, removed call and collapsed container (Esc)', on: true, act: () => runCmd('showAll') }
             : { label: 'Isolate', title: 'show only the selected calls or functions (Enter)', disabled: !canIsolate, act: () => runCmd('isolateSelection') },
-        ...(v.arrange === 'grow' ? [] : [
-            ...depthBtns('up'),
-            { label: 'call depth', title: 'caller levels (left), called levels (right)', text: true, act: () => {} },
-            ...depthBtns('down'),
-        ]),
         // Lean views: uses drawn (Options > Lean uses), Lake dependencies (Options > Folders > external code)
         ...(isLeanView() ? [
             v.lean === 'checked'
@@ -1988,22 +1953,13 @@ function toolbar() {
                 : { label: 'Show Mathlib', title: 'show Lake dependencies: Mathlib, Batteries, Aesop, ... (.lake/packages)', act: () => commit((x) => { x.view.external = true; }) },
         ] : []),
         { label: 'zoom fit', title: 'fit to window (0)', act: fit },
-        // the expansion mode a click switches to (Options > Call Expansion)
-        v.arrange === 'grow'
-            ? { label: 'Switch expand mode to -+', title: 'switch to Global Toolbar: caller and called levels from the toolbar (+ - call depth - +)', act: () => setArrange('auto') }
-            : { label: 'Switch expand mode to >>', title: 'switch to Individual On Graph: >> and └─>> open one side, one layer at a time', act: () => setArrange('grow') },
     ];
     const fl = folders();
     const sections: Section[] = [
-        { caption: 'Call Expansion', radio: true, items: [
-            { label: 'Individual On Graph: >>', title: '>> and └─>> open a side; an arrowhead closes the level it points into; Delete removes the selection; the function acted on stays in place on screen', on: v.arrange === 'grow',
-                act: () => setArrange('grow') },
-            { label: 'Global Toolbar: + - call depth - +', title: 'caller and called levels from the toolbar; the same picture, no opening or closing of single functions', on: v.arrange !== 'grow',
-                act: () => setArrange('auto') },
-            { label: 'Filter paths: between seeds', check: true, title: v.arrange === 'grow'
-                ? 'on: the call paths between seeds are drawn, any number of calls; turning it on clears every function off those paths once; while on, a seed added brings only its paths to the other seeds, >> opens as usual. Off: the paths stay'
-                : 'on: the call paths between seeds are drawn; turning it on sets the call depths to 0 once; while on, a seed added brings only its paths to the other seeds, the toolbar depths open as usual. Off: the paths stay',
-            on: !!v.between, act: toggleBetween },
+        { caption: 'Paths', items: [
+            { label: 'Filter paths: between seeds', check: true,
+                title: 'Draw call paths between seeds. Turning on clears functions off those paths once; while on, an added seed brings its paths only. Off keeps the paths.',
+                on: !!v.between, act: toggleBetween },
         ] },
         // Lean views: which uses the lines draw (host/lean.ts); how the hover shows a statement
         ...(isLeanView() ? [{ caption: 'Lean uses', radio: true, items: [
@@ -2018,10 +1974,6 @@ function toolbar() {
                 on: v.leanTypes !== 'nodes', act: () => commit((x) => { delete x.view.leanTypes; }) },
             { label: 'Nodes', title: 'types and fields drawn as vertices, with the lines of the declarations that use them', on: v.leanTypes === 'nodes', act: () => commit((x) => { x.view.leanTypes = 'nodes'; }) },
         ] } as Section] : []),
-        ...(v.arrange !== 'grow' ? [{ caption: 'Call depth by', radio: true, items: (['shortest', 'longest'] as const).map((r) => ({
-            label: r === 'shortest' ? 'Shortest call path' : 'Longest call path',
-            title: r === 'shortest' ? 'a function sits at the fewest calls from the seeds' : 'a function sits at the most calls from the seeds (loops not counted)',
-            on: v.depthRule === r, act: () => commit((x) => { x.view.depthRule = r; }) })) } as Section] : []),
         { caption: 'Grouping', items: [
             { label: 'by Namespace', title: 'groups per package and folder (b); right click a group or function to group or ungroup one', on: boxes,
                 act: () => commit((x) => { x.view.boxes = !boxes; }) },
@@ -2142,7 +2094,6 @@ function status() {
         const { caller, called } = asCall(unkey([...selCalls][0]));
         parts.push(`call ${scene.graph.nodes[caller]?.name ?? caller}() → ${scene.graph.nodes[called]?.name ?? called}()`);
     } else if (selCalls.size) parts.push(`${selCalls.size} calls selected`);
-    parts.push(v.arrange === 'grow' ? '>> Individual' : '+ - Full layer');
     if (v.between) parts.push('Filter: paths between seeds');
     if (settings.debugLayout) {
         const n = decisions.filter((d) => d.flag).length;

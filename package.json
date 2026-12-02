@@ -2,7 +2,7 @@
   "name": "gaffy",
   "displayName": "gaffy",
   "description": "Persistent, manipulable call graphs on a character grid, rendered with D3",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "publisher": "xvdp",
   "license": "Apache-2.0",
   "repository": {
@@ -49,44 +49,44 @@
           "type": "integer",
           "default": 3,
           "minimum": 1,
-          "description": "Stable views: layers prefetched in the background along the traversal direction (the screen shows one layer per open side). Automatic views: hop limit."
+          "description": "Layers prefetched in background along traversal direction."
         },
         "gaffy.maxNodes": {
           "type": "integer",
           "default": 400,
           "minimum": 10,
-          "description": "Bound on automatic fetching per view (background prefetch, call depths, paths between seeds), counted over drawn definitions. Opening a side, and the next side of each drawn definition, are always fetched."
+          "description": "Limit on background fetching per view, counted in drawn definitions. Opened sides fetch without limit."
         },
         "gaffy.includeExternal": {
           "type": "boolean",
           "default": false,
-          "description": "Show external code (installed packages, system headers, build output, wasm-pack glue). Options > Settings in a view toggles it; turning it on asks the language server again."
+          "description": "Show external code from installed packages, system headers and build output."
         },
         "gaffy.includeStandardLibrary": {
           "type": "boolean",
           "default": false,
-          "description": "With gaffy.includeExternal: also show each language's own builtins and standard library (Python builtins and standard library, Rust core, alloc and std, C++ standard headers, TypeScript lib.*.d.ts). Off: installed packages show, the standard library does not. Applies when a view is drawn, without the language server."
+          "description": "Show language standard libraries and builtins. Requires gaffy.includeExternal."
         },
         "gaffy.autoSave": {
           "type": "boolean",
           "default": false,
-          "description": "Autosave Graphs: a new view is written to .baggy/gaffy/ at once and every view is saved after each change. Off: a new view opens unsaved (bound to its .baggy/gaffy/ path); right click > Save writes it, closing it without saving discards it, and edits wait for Save. A view file with \"save\": true (written by a script) saves after each change either way. The canvas menu, Options > File > Autosave Graphs and this setting change the same value; changes from a view go to the workspace settings."
+          "description": "Save views to .baggy/gaffy/ after each change. Off: new views stay unsaved until Save."
         },
         "gaffy.leanKernel": {
           "type": "boolean",
           "default": true,
-          "description": "Lean: in trusted workspaces, gaffy's Lean worker (lean --run lean/v<x.y>/GaffyWorker.lean in the package's lake env) reads the kernel data in the background: declarations of open graphs first (statements, then proof status), then what they use, then the rest of the package; records of the package's declarations and of the Mathlib constants they use kept in .baggy/gaffy/cache/lean/<package>/: proof status (∎ proved, sorry), declaration kinds, statements as LaTeX, checked uses (Options > Lean uses). Reads .olean files, builds nothing. Off: written uses from .ilean files only."
+          "description": "Read Lean kernel data in background in trusted workspaces: statements, proof status, checked uses. Off: written uses from .ilean files only."
         },
         "gaffy.leanMemoryGB": {
           "type": "number",
           "default": 16,
           "minimum": 0,
-          "description": "Lean: memory (GB) that must stay available to other programs; the Lean worker (6 to 12 GB) waits, and stops, while less is available."
+          "description": "Memory in GB kept available to other programs. Lean worker pauses below this amount."
         },
         "gaffy.exportWebLinks": {
           "type": "boolean",
           "default": false,
-          "description": "Save as Text: links in the .md export point to the git remote (origin) at the current commit, so the export reads on the web (valid once that commit is pushed). Off: links relative to .baggy/gaffy/, for the local clone."
+          "description": "Link Save as Text exports to git remote at current commit. Off: links relative to .baggy/gaffy/."
         },
         "gaffy.refreshOnSave": {
           "type": "string",
@@ -96,17 +96,22 @@
             "off"
           ],
           "default": "touched",
-          "description": "Update open views after a source file is saved: views containing the file, all open views, or none. Stable views ask again only the calls the save made stale."
+          "description": "Update views after a source file save.",
+          "enumDescriptions": [
+            "views containing saved file",
+            "all open views",
+            "no views"
+          ]
         },
         "gaffy.openDefinitions": {
           "type": "boolean",
           "default": true,
-          "description": "Open definitions: a view started from the editor opens beside it, so the definition stays in view, and a click on a function opens its definition in the column next to the graph. Off: views open in the active column and a click only selects."
+          "description": "Open views beside editor and clicked definitions next to graph. Off: views open in active column; a click selects."
         },
         "gaffy.style": {
           "type": "object",
           "default": {},
-          "description": "Appearance: font, colors, labels, frame and edge drawing (keys of schemas/style.schema.json); .baggy/gaffy/style.json overrides these. Layout choices are made per view in Options, rule switches and parameters in Options > Arrange > Rules; style keys for them are ignored."
+          "description": "Appearance: font, colors, labels, frames, edges. Overridden by .baggy/gaffy/style.json."
         },
         "gaffy.exclude": {
           "type": "array",
@@ -114,27 +119,27 @@
             "type": "string"
           },
           "default": [],
-          "description": "Workspace-relative globs whose functions views leave off screen (for example \"**/tests/**\"); a view can include such a folder again from Options > Folders. Calls into them are still fetched and kept."
+          "description": "Workspace-relative globs of folders hidden in views, e.g. **/tests/**. Calls into excluded folders still fetched."
         },
         "gaffy.openCallHierarchy": {
           "type": "boolean",
           "default": false,
-          "description": "Also open the VS Code Call Hierarchy (References view) when a gaffy view is created from the editor."
+          "description": "Open VS Code Call Hierarchy with each view created from editor."
         },
         "gaffy.bridges": {
           "type": "boolean",
           "default": true,
-          "description": "Calls across languages, found from binding declarations in the workspace: Python calling C++/CUDA through pybind11, nanobind or torch operators; Python calling Slang through slangpy or slangtorch; TypeScript/JavaScript calling Rust through wasm-bindgen."
+          "description": "Trace calls across languages from binding declarations: pybind11, nanobind, torch, slangpy, slangtorch, wasm-bindgen."
         },
         "gaffy.debugLayout": {
           "type": "boolean",
           "default": false,
-          "description": "Layout debugging: right click a function or group > Layout: explain position lists the placement and settle decisions that put it there (rule, values, outcome); decisions past a threshold are flagged on the graph; Options > Arrange opens the debugging panel: Rules (every layout rule: switch, alternative, parameters, saved with the graph; links to its explanation and code), Actions (running log of what moved where and the rules behind it), Calls (per call line: branch, trunk or path search, search order, arrival, cost, crossings). Offline: npm run explain in the gaffy repository."
+          "description": "Enable access to graph layout heuristics."
         },
         "gaffy.trace": {
           "type": "boolean",
           "default": false,
-          "description": "Record every change of a view (the click, key or menu entry and its grid cell, the functions that acted, the view fields changed, the labels and groups that moved; undo and redo included) to .baggy/gaffy/trace/<view>.jsonl. Read it with tools/gaffy-trace.mjs from the gaffy repository."
+          "description": "Record changes to views to .baggy/gaffy/trace/<view>.jsonl."
         }
       }
     },
@@ -338,11 +343,11 @@
       },
       {
         "command": "gaffy.edge.subtree",
-        "title": "Isolate This Call (caller and what lies below)"
+        "title": "Isolate Call Subtree"
       },
       {
         "command": "gaffy.edge.path",
-        "title": "Isolate the Path Through This Call"
+        "title": "Isolate Path Through Call"
       },
       {
         "command": "gaffy.edge.callSite",
@@ -359,7 +364,7 @@
       },
       {
         "command": "gaffy.showAll",
-        "title": "Show All (unhide, unfold, expand)",
+        "title": "Show All",
         "category": "gaffy"
       },
       {
@@ -391,11 +396,11 @@
       },
       {
         "command": "gaffy.node.openCallers",
-        "title": "Open Callers (one layer)"
+        "title": "Open Callers"
       },
       {
         "command": "gaffy.node.openCalls",
-        "title": "Open Called (one layer)"
+        "title": "Open Called"
       },
       {
         "command": "gaffy.node.closeCallers",
@@ -407,7 +412,7 @@
       },
       {
         "command": "gaffy.edge.straighten",
-        "title": "Straighten This Call (search it first)"
+        "title": "Straighten Call"
       },
       {
         "command": "gaffy.checkServers",
@@ -505,11 +510,6 @@
           "command": "gaffy.refresh",
           "when": "webviewId == 'gaffy.view' && webviewSection == 'canvas'",
           "group": "1_file@5"
-        },
-        {
-          "command": "gaffy.leanKnown",
-          "when": "webviewId == 'gaffy.view' && webviewSection == 'canvas' && lean",
-          "group": "1_file@6"
         },
         {
           "command": "gaffy.isolateSelection",
@@ -930,6 +930,10 @@
         },
         {
           "command": "gaffy.resetView",
+          "when": "false"
+        },
+        {
+          "command": "gaffy.leanKnown",
           "when": "false"
         }
       ]

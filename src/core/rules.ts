@@ -30,7 +30,7 @@ export interface RuleSpec {
 export const RULES: RuleSpec[] = [
     { id: 'h01_first_revealer', stage: 'Reveal', title: 'First opener',
         text: 'One layer at a time: sides open in seed order, and each function\'s neighbours by call line. The first function to show another is its opener: the opener fixes the side the shown function may open and the level an arrowhead into it closes.' },
-    { id: 'h02_call_depth_by_path', stage: 'Reveal', title: 'Call depth by path', control: "Options > Call depth by (view.depthRule)",
+    { id: 'h02_call_depth_by_path', stage: 'Reveal', title: 'Call depth by path', control: "view.depthRule of a view in full layout (scripts), before it turns one layer at a time",
         text: 'Full layout: a function\'s level is its fewest calls from a seed (shortest) or its most calls with loops ignored (longest).' },
     { id: 'h03_box_order', stage: 'Grouping', title: 'Group first-appearance order',
         text: 'Groups are created in the order their functions occur in the data. The order only breaks ties of h16_item_order.' },

@@ -1,112 +1,59 @@
 # gaffy
 ## Call Hierarchy graph.
 
-Extends vscode `Call Hierarchy`. Up and downstream call hierarchies as graphs that cross language barriers. Generates persistent editable vector graphs extending D3 interactions, exportable as text in 'ASCII graph' style, UTF really but I always called them ASCII graphs.
-
-Why D3. Because i like the look or because im a neophyte.
-
-Why ASCII style. Monospace text grid is the most portable format. It is compact and has high information content ratio.
-
-Why gaffy? because 42.
+Extends VSCode `Call Hierarchy` as a persistent graph with downstream calls crossing language barriers. Exportable as UTF text `ASCII style` graphs. Monospace text grid is portable and compact. Why gaffy? because 42.
 
 ### Languages
 Supports `Python`, `TypeScript`, `JavaScript`, `Java`, `Rust`, `C`,`C++`, `CUDA`, `C#`, `Go`, `Kotlin`, `Swift`, `Dart`, relying on installed language servers. `Lean 4` from Lake build output. Partial support for `Slang`.  Partial cross language support across `pybind11`, `nanobind`, `wasm-bindgen`. More info in [docs/development.md](./docs/development.md#L4). Language Providers: [src/core/langs.ts](./src/core/langs.ts#L95)
 
-### Files
-Generates JSON graph interpreted by gaffy viewer. Default unsaved, `gaffy.autoSave`. 
+<p align="left">
+  <img src="./images/gaffy_cmen.png" alt="The gaffy view it opens: Python callers reaching the CUDA function coord2Morton" width="28%" align="middle">
+  <img src="./images/gaffy_call.png" alt="The gaffy view it opens: Python callers reaching the CUDA function coord2Morton" width="66%" align="middle">
+</p> 
 
-```
-.baggy/                        shared with other tools in my bag of hammers. .gitignore .baggy/
-  gaffy/
-    <symbol>_<commit>.gaffy    JSON file if saved   # saved views are open frozen
-    <symbol>_<commit>.md       saved on export markdown
-    <symbol>_<commit>.txt      saved on exported text
-    cache/calls.json           cached language-server answers
-    trace/<view>.jsonl         gaffy.trace log
-    style.json                 appearance: font, colors, labels, frames, call lines. Other style settings in Options.
-```
+**Unpublished as vscode extension because MS appears to think that I am not human.**
 
-## TODO:
-* **Not published yet as vscode extension because...**
-MS appears to think that I am not human. Perhaps I need an ai assisstant to pass the stupid human check. The quip is no joke.
-* npm web version
-* link to commits ( currently only file on disk )
-* execution trace
+*Perhaps I need an ai assisstant to pass the stupid human, check. The quips aint no joke.*
 
 ## Install from Source
-<details>
-<summary>requires node >= 22.12, npm >=7. If missing, install: </summary>
-<pre>
-```
-# node -v # >= 22.12 
-# npm -v # >= 7
-# node: Mac `brew install node@22` or Win `winget install OpenJS.NodeJS.LTS` or linux https://github.com/nvm-sh/nvm#installing-and-updating
-# npm
-nvm install 22
-nvm use 22
-```
-</pre>
-</details>
-
-Clone repo build and install
+requires node >= 22.12, npm >=7.
+Clone, then
 ```bash
 npm install
 npm run package         # typecheck, test, build .vsix
-# npm run release       # alternative to `package`, increments version +0.0.1 in pakcage
-npm run install:local   # install latest "gaffy-$(node -p 'require('./package.json').version').vsix"
-# code --install-extension gaffy-<version>.vsix     #  install <version>
-
-# reenter vscode or reload
-`Ctrl+Shift+P` > Developer: Reload Window
+# npm run release       # alt to `package`, increments version +0.0.1
+npm run install:local   # install latest == "gaffy-$(node -p 'require('./package.json').version').vsix"
+# Then reload vscode: `Ctrl+Shift+P` > Developer: Reload Window
 ```
-## Use Interaction menus
-
-VSCode context
-- RMB over a function in a VSCode tab.
-- RMB over a function in gaffy graph: inspect code functions, grouping, seeding, etc.
-
-gaffy context
-- RMB on the gaffy canvas. General functions for the graph, Save, Export, clear. etc.
-- RMB over a file in the VS Code explorer. Show gaffy Tree, Add to gaffy Tree: all functions in the file, one level up and one down.
-- Top toolbar, Options. 
-
-Example interactions.
-
-
-## VS Code tab > RMB over a function >  menu > 
-
+## Usage from VSCode context
+* RMB over a `<file.ext>` in VS Code Explorer or `<function()` on VSCode editor.
 ```
-`Show gaffy Tree`     # creates a call graph expanded one layer to calls and called of function.
-    same cmd in RMB over file in VSCode explorer creates a graph for every function in the file as seed.
+    > `Show gaffy Tree`     # Example above. Expandible exportable call graph.
 
 Symbols:
  >> └─▶> folded caller | call. Click to expand.
  ────▶    expanded calls. Click on arrowheads collapse.
  ·─·─▶    call across languages.
  ····▶    Class members. Pylance patch to trace call paths across instanced classes.
-Click select and delete a closes callers. Shift-click extend selection. Other select options in RMB menu.
-Code can be filtered by folders in Options > Folders.
-```
+ Select and delete node closes calls. Shift-click extend selection. Other options in gaffy RMB.
+ Code can be filtered by folders in Options > Folders.
 
-  &nbsp;<b> VS Code function RMB context --> gaffy window with D3 Vectors </b>&nbsp;
-<p align="left">
-  <img src="./images/gaffy_cmenu.png" alt="Editor right click on a function: gaffy> Call Hierarchy (up)" width="44%" align="middle">
-  <img src="./images/gaffy_call.png" alt="The gaffy view it opens: Python callers reaching the CUDA function coord2Morton" width="55%" align="middle">
-</p> 
-
-<small>Example parses thru https://github.com/Anttwo/MILo </small>
+    > `Add to gaffy Tree`   # Example below adds "seeds",  call path between seeds opens
 ```
-`Add to gaffy Tree`  
-```
-Adding a new `seed` to the tree expands and colours nodes on paths between seeds.
 
 <p align="left">
-  <img src="./images/gaffy_amenu.png" alt="Editor right click on a function: gaffy> Call Hierarchy (up)" width="47%" align="middle">
-  <img src="./images/gaffy_add.png" alt="The gaffy view it opens: Python callers reaching the CUDA function coord2Morton" width="52%" align="middle">
+  <img src="./images/gaffy_amen.png" alt="Editor right click on a function: gaffy> Call Hierarchy (up)" width="33%" align="middle">
+  <img src="./images/gaffy_add.png" alt="The gaffy view it opens: Python callers reaching the CUDA function coord2Morton" width="65%" align="middle">
 </p> 
 
-### RMB over canvas e.g. Export as text (.txt and .md).
-Optionally links to git repo.
+```
+gaffy context interactions: RMB over canvas 
+    > `Save (.gaffy)`       Saves json file to .baggy/gaffy/`
+    > `Autosave`            Default off. Also accessible in vscode `gaffy.autoSave`.
+    > `Save as Text (.txt, .md)`  Saves to file  Optionally links to git repo. eg. below
+    ...
+    Other interactions should be mostly intuitive: function grouping, edge styles, dragging etc. 
+```
 
 <pre>
 ╭┄ milo ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮
@@ -115,7 +62,7 @@ Optionally links to git repo.
 ┆  │   ╭┄ scene ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╮ ┆
 ┆  ├────&gt; <a href="https://github.com/Anttwo/MILo/blob/0c38aa65f8b768513964f13246ef1ae54f001c70/milo/scene/__init__.py#L21">&gt;&gt; __init__.Scene()</a> ─────────────────────────────────────┐ ┆ ┆
 ┆  │   ┆  ├─&gt;&gt;                                                     │ ┆ ┆
-┆  │   ┆  └┈&gt; <a href="https://github.com/Anttwo/MILo/blob/0c38aa65f8b768513964f13246ef1ae54f001c70/milo/scene/__init__.py#L25">__init__.Scene.__init__()</a> ───────────────────────────┤ ┆ ┆
+┆  │   ┆  └┈&gt; <a href="https://github.com/Anttwo/MILo/blob/0c38aa65f8b768513964f13246` settingsef1ae54f001c70/milo/scene/__init__.py#L25">__init__.Scene.__init__()</a> ───────────────────────────┤ ┆ ┆
 ┆  │   ┆      └─&gt;&gt;                                                 │ ┆ ┆
 ┆  │   ┆      ┌────────────────────────────────────────────────────┘ ┆ ┆
 ┆  │   ┆      └─&gt; <a href="https://github.com/Anttwo/MILo/blob/0c38aa65f8b768513964f13246ef1ae54f001c70/milo/scene/gaussian_model.py#L379">gaussian_model.GaussianModel.create_from_pcd()</a> ·┐  ┆ ┆
@@ -136,38 +83,76 @@ Optionally links to git repo.
                                          ╰┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄╯
 </pre>
 
-Other interactions should be mostly intuitive: function grouping, edge styles etc. Select a node and Delete, hides it. Shift+Click adds nodes to selection.
 
-## Lean
-As GRH was proved when I was writing this, I added Lean target with modified the visual syntax and default. Relies on the compiled lake output. 
+
+## Files Save to
+
+```
+.baggy/                        shared with other tools in my bag of hammers. .gitignore .baggy/
+  gaffy/
+    <symbol>_<commit>.gaffy     JSON file--if saved. Saved views open frozen.
+    <symbol>_<commit>.md & .txt exports
+    cache/calls.json            cached language-server answers
+    trace/<view>.jsonl          gaffy.trace log
+    style.json                  appearance settings
+```
+
+
+
+## Lean, a bit of fun
+As GRH was proved when I was writing this, I added Lean target with modified visual syntax and defaults. Relies on compiled lake output. 
 
 * Arrow heads replaced by `::` for statements, `:=` theorems or lemmas, and `∎` when proved without `sorryAx`. 
 * mathlib toggle in toolbar. Types default is symbols suffixed to statements e.g. $\mathbb{C}$, or optionally as nodes. When a property or part of a structure or type is used, the lean partial name appears in the symbol field, e.g. `Complex.re` appears as $\text{Re}$.
 * Optional $LaTeX$ and English autotranslate of the lean statement on a hover window. Includes dependency listing. Parses built lean files, so depending on the graph size it can take a few seconds to update latex. Parses in preferential order, first the gaffy tree in view, then its reference tree, lastly the project. Cached in `.baggy/` folder, while much smaller than built lean, it is only aesthetic non critical info, so it should be `.gitignore`'d. 
 * Ungrouped default view. Caveat: lines tangle a bit as they stack vertically, the example below moved a few nodes.
 
-I don't know how useful this is but it has been a fun way for me to to read this proof. 
-The example is from the `ghr-compact/` version of  https://github.com/lsernau/grh-lean/.  
+I don't know how useful this is but it has been a fun way for me to to read lean and this proof. 
+The example is from  https://github.com/lsernau/grh-lean/.  
 
-<p align="left">
-  <img src="./images/gaffyzer0.png" alt="Editor right click on a function: gaffy> Call Hierarchy (up)" width="99%" align="middle">
+
+<p align="center">
+  <img src="./images/gaffy_grh.png" alt="Editor right click on a function: gaffy> Call Hierarchy (up)" width="90%" align="middle">
 </p> 
+
+
+
+<pre>
+<a href="https://github.com/lsernau/grh-lean/blob/72fead102f663d5c7a407964a13dc0cf9d977207/grh/src/Main.lean#L8"><b>∎ riemannZeta_eq_zero_re</b></a>
+├:= <a href="https://github.com/lsernau/grh-lean/blob/72fead102f663d5c7a407964a13dc0cf9d977207/grh/src/Main.lean#L5"><b>∎ riemannHypothesis</b></a> ───────────────────────────────────────┐
+│   ├─: <a href="https://github.com/leanprover-community/mathlib4/blob/56a005855ea17e0b0958f73ec801ae140b0a1679/Mathlib/NumberTheory/LSeries/RiemannZeta.lean#L185">RiemannHypothesis ℂ ℕ Re</a>                               │
+│   │   └─&gt;&gt;                                                   │
+│   └:= <a href="https://github.com/lsernau/grh-lean/blob/72fead102f663d5c7a407964a13dc0cf9d977207/grh/src/New/Main.lean#L47">∎ New.zeta_zeros_on_line ℂ Re</a> ──┐                      │
+│       └─&gt;&gt;                            │                      │
+└─: <a href="https://github.com/lsernau/grh-lean/blob/72fead102f663d5c7a407964a13dc0cf9d977207/grh/src/Statements.lean#L3">RiemannZetaZerosOnLine ℂ ℕ Re</a> &lt;─────┘                      │
+    └─&gt;&gt;                                                       │
+<a href="https://github.com/lsernau/grh-lean/blob/72fead102f663d5c7a407964a13dc0cf9d977207/grh/src/Main.lean#L13"><b>∎ LFunction_ne_zero_of_half_lt_re</b></a> ─────────────────────────────┼────────────┐
+<a href="https://github.com/lsernau/grh-lean/blob/72fead102f663d5c7a407964a13dc0cf9d977207/grh/src/Main.lean#L21"><b>∎ LFunction_eq_zero_re_of_isPrimitive</b></a>                          │            │
+├─: <a href="https://github.com/lsernau/grh-lean/blob/72fead102f663d5c7a407964a13dc0cf9d977207/grh/src/Statements.lean#L14">PrimitiveDirichletLZerosOnLine ℕ DirichletCharacter ℂ Re</a> ──│────────────│─┐
+│   └─&gt;&gt;                                                       │            │ │
+└:= <a href="https://github.com/lsernau/grh-lean/blob/72fead102f663d5c7a407964a13dc0cf9d977207/grh/src/Main.lean#L17"><b>∎ LFunction_eq_zero_re</b></a>                                     │            │ │
+    ├:= <a href="https://github.com/lsernau/grh-lean/blob/72fead102f663d5c7a407964a13dc0cf9d977207/grh/src/New/Main.lean#L28">∎ New.zeros_on_line Re</a> ────────────────────────────────│──────────┬─│─┤
+    │   └─&gt;&gt;                                                   │          │ │ │
+    ├:= <a href="https://github.com/lsernau/grh-lean/blob/72fead102f663d5c7a407964a13dc0cf9d977207/grh/src/New/Reduction/OneSidedBound.lean#L239">∎ New.grh ℝ Re ℕ Primes</a> &lt;──────────────────────────────┘          │ │ │
+    │   ├─────────────────────────────────────────────────────────────────│─│─┤
+    │   ├─&gt;&gt;                                                              │ │ │
+    │   └─: <a href="https://github.com/lsernau/grh-lean/blob/72fead102f663d5c7a407964a13dc0cf9d977207/grh/src/Statements.lean#L6">DirichletLNonvanishingRightOfHalf ℕ DirichletCharacter ℂ Re</a> &lt;─│─┘ │
+    │       └─────────────────────────────────────────────────────────────│───┤
+    └─: <a href="https://github.com/lsernau/grh-lean/blob/72fead102f663d5c7a407964a13dc0cf9d977207/grh/src/Statements.lean#L10">DirichletLZerosOnLine ℕ DirichletCharacter ℂ Re</a> &lt;─────────────────┘   │
+        └:= <a href="https://github.com/leanprover-community/mathlib4/blob/56a005855ea17e0b0958f73ec801ae140b0a1679/Mathlib/NumberTheory/LSeries/DirichletContinuation.lean#L60">DirichletCharacter.LFunction DirichletCharacter ℂ</a> &lt;───────────────┘
+            └─&gt;&gt;
+</pre>
 
 ## Layout debug, from Options menu
 
-Open ended graphs are always tangled, instead of using spring models I relied in heuristics, but those also tangle.
-To manage that there's a debug mode which allows individual heuristic rules to be turned off.
-The real solution would be a bit smarter optimization but that's for another day.
-
-- **Rules**: layout rule with switch, choice and parameters, saved with graph. Includes links to [docs/heuristics.md](./docs/heuristics.md) and code. Terms: [docs/terms.md](./docs/terms.md).
-- **Actions**: objects moved, results and rules.
-- **Calls**: drawing logic. Branch, trunk, path search, search order, crossings, cost.
+Open ended graphs tangle; instead of using spring models I relied in heuristics, but these also do. Tired of tangling with tangling I added a debug mode to allow individual heuristics rules to be turned off, and built scripts that link changes in heuristics and ordering to info docs. The real solution would be smarter optimization but that's for another day.
 
 <p align="left">
-  <img src="./images/gaffy_gaffy.png" alt="Editor right click on a function: gaffy> Call Hierarchy (up)" width="100%" align="middle">
+  <img src="./images/gaffy_gaf.png" alt="Editor right click on a function: gaffy> Call Hierarchy (up)" width="100%" align="middle">
 </p> 
 
-### Layout debug: from script.
+## Scripting 
+### Layout debug
 
 ```bash
 npm run explain -- <view.gaffy>                        # every decision, with file:line
@@ -177,8 +162,8 @@ npm run explain -- <view.gaffy> --trace .baggy/gaffy/trace/<view>.jsonl    # rep
 npm run metrics -- <view.gaffy> '{"alt":{"h25_routing_order":"longest"}}'  # crossings, bends, time per rule choice
 ```
 
+### Call graphs
 
-## Scripting call graphs
 
 ```python
 import json, pathlib, subprocess
@@ -201,15 +186,20 @@ p.write_text(json.dumps(view))
 subprocess.run(["code", str(p)])
 ```
 
+## TODO:
+* npm web version
+* link to commits ( currently only file on disk )
+* execution trace
+
 ## Docs
 
-Leveraged claude. In the spirit of the idea of a call hierarchy tracer, features' shenanigans mostly link to their code.
+I leveraged claude to write this. In the spirit of the idea of a call hierarchy tracer, features' shenanigans mostly link to their code.
 
 - [docs/development.md](./docs/development.md): tooling, release, project parts, security measures.
-- [docs/heuristics.md](./docs/heuristics.md): layout rules with code links, as pipeline graph; [docs/heuristics.gaffy](./docs/heuristics.gaffy).
-- [docs/ordering.md](./docs/ordering.md): view order functions: triggers, interpreters, layout/
+- [docs/heuristics.md](./docs/heuristics.md): layout rules with code links, as pipeline graph; [docs/heuristics.gaffy](./docs/heuristics.gaffy). Generated by [scripts/heuristics.ts](./scripts/heuristics.ts).
+- [docs/ordering.md](./docs/ordering.md): view order functions: triggers, interpreters, layout. Generated by [scripts/ordering.ts](./scripts/ordering.ts).
 - [docs/terms.md](./docs/terms.md): glossary to ensure any gobledigook is clarifiable.
-- [docs/examples.md](./docs/examples.md): visual examples of heuristics.
+- [docs/examples.md](./docs/examples.md): visual examples of heuristics. Generated by [scripts/examples.ts](./scripts/examples.ts).
 - [refs.bib](./refs.bib): bibliography built during the search for graph algorithms. Includes nonstandard fields `project`, `preprint`, `code`.
 
 

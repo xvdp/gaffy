@@ -154,7 +154,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 721,
+    "line": 723,
     "detail": "code"
    },
    "ts:src/webview/main.ts#setSide": {
@@ -165,7 +165,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 853,
+    "line": 855,
     "detail": "code"
    },
    "ts:src/webview/main.ts#anchorAt": {
@@ -176,7 +176,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 838,
+    "line": 840,
     "detail": "code"
    },
    "ts:src/webview/main.ts#dragUnit": {
@@ -187,7 +187,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 1365,
+    "line": 1367,
     "detail": "code"
    },
    "ts:src/webview/main.ts#topUnits": {
@@ -198,7 +198,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 1356,
+    "line": 1358,
     "detail": "code"
    },
    "ts:src/webview/main.ts#settleDrop": {
@@ -209,7 +209,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 1474,
+    "line": 1476,
     "detail": "code"
    },
    "ts:src/webview/main.ts#runCmd": {
@@ -220,7 +220,7 @@
     "module": "src/webview/main",
     "parent": "ts:src/webview/main.ts",
     "path": "src/webview/main.ts",
-    "line": 1543,
+    "line": 1545,
     "detail": "code"
    },
    "ts:src/core/scene.ts#buildScene": {
@@ -760,7 +760,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 372,
-    "detail": "Hops: code src/webview/main.ts:529"
+    "detail": "Hops: code src/webview/main.ts:531"
    },
    "ts:src/webview/main.ts#h30_action_anchor": {
     "key": "ts:src/webview/main.ts#h30_action_anchor",
@@ -771,7 +771,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 381,
-    "detail": "Keep the acted-on function still: code src/webview/main.ts:479"
+    "detail": "Keep the acted-on function still: code src/webview/main.ts:481"
    },
    "ts:src/webview/main.ts#h31_still_anchor": {
     "key": "ts:src/webview/main.ts#h31_still_anchor",
@@ -782,7 +782,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 389,
-    "detail": "Keep an unmoved function still: code src/webview/main.ts:1415"
+    "detail": "Keep an unmoved function still: code src/webview/main.ts:1417"
    },
    "ts:src/webview/main.ts#h32_multi_unit_drag": {
     "key": "ts:src/webview/main.ts#h32_multi_unit_drag",
@@ -793,7 +793,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 397,
-    "detail": "Multi-unit drag: code src/webview/main.ts:1359"
+    "detail": "Multi-unit drag: code src/webview/main.ts:1361"
    },
    "ts:src/webview/main.ts#h33_drop_repulsion": {
     "key": "ts:src/webview/main.ts#h33_drop_repulsion",
@@ -804,7 +804,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 403,
-    "detail": "Drop search: code src/webview/main.ts:1489"
+    "detail": "Drop search: code src/webview/main.ts:1491"
    },
    "ts:src/webview/main.ts#h34_offset_handover": {
     "key": "ts:src/webview/main.ts#h34_offset_handover",
@@ -815,7 +815,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 413,
-    "detail": "Move passes to the new parent: code src/webview/main.ts:733"
+    "detail": "Move passes to the new parent: code src/webview/main.ts:735"
    },
    "ts:src/webview/main.ts#h35_save_what_is_drawn": {
     "key": "ts:src/webview/main.ts#h35_save_what_is_drawn",
@@ -826,7 +826,7 @@
     "parent": "ts:src/webview/main.ts",
     "path": "docs/heuristics.md",
     "line": 421,
-    "detail": "Save settled moves: code src/webview/main.ts:740"
+    "detail": "Save settled moves: code src/webview/main.ts:742"
    }
   },
   "edges": [
@@ -838,7 +838,7 @@
    {
     "from": "ts:src/webview/main.ts#render",
     "to": "ts:src/webview/main.ts#afterRender",
-    "line": 707
+    "line": 709
    },
    {
     "from": "ts:src/core/scene.ts#buildScene",
@@ -903,27 +903,27 @@
    {
     "from": "ts:src/webview/main.ts#setSide",
     "to": "ts:src/webview/main.ts#anchorAt",
-    "line": 856
+    "line": 858
    },
    {
     "from": "ts:src/webview/main.ts#dragUnit",
     "to": "ts:src/webview/main.ts#topUnits",
-    "line": 1380
+    "line": 1382
    },
    {
     "from": "ts:src/webview/main.ts#dragUnit",
     "to": "ts:src/webview/main.ts#settleDrop",
-    "line": 1416
+    "line": 1418
    },
    {
     "from": "ts:src/webview/main.ts#dragUnit",
     "to": "ts:src/webview/main.ts#anchorAt",
-    "line": 1415
+    "line": 1417
    },
    {
     "from": "ts:src/webview/main.ts#runCmd",
     "to": "ts:src/webview/main.ts#anchorAt",
-    "line": 1684
+    "line": 1686
    },
    {
     "from": "ts:src/core/reveal.ts#reveal",
@@ -1113,52 +1113,52 @@
    {
     "from": "ts:src/webview/main.ts#render",
     "to": "ts:src/webview/main.ts#h37_hops",
-    "line": 528
+    "line": 530
    },
    {
     "from": "ts:src/webview/main.ts#render",
     "to": "ts:src/webview/main.ts#h30_action_anchor",
-    "line": 478
+    "line": 480
    },
    {
     "from": "ts:src/webview/main.ts#anchorAt",
     "to": "ts:src/webview/main.ts#h30_action_anchor",
-    "line": 839
+    "line": 841
    },
    {
     "from": "ts:src/webview/main.ts#dragUnit",
     "to": "ts:src/webview/main.ts#h31_still_anchor",
-    "line": 1414
+    "line": 1416
    },
    {
     "from": "ts:src/webview/main.ts#runCmd",
     "to": "ts:src/webview/main.ts#h31_still_anchor",
-    "line": 1683
+    "line": 1685
    },
    {
     "from": "ts:src/webview/main.ts#topUnits",
     "to": "ts:src/webview/main.ts#h32_multi_unit_drag",
-    "line": 1358
+    "line": 1360
    },
    {
     "from": "ts:src/webview/main.ts#settleDrop",
     "to": "ts:src/webview/main.ts#h33_drop_repulsion",
-    "line": 1488
+    "line": 1490
    },
    {
     "from": "ts:src/webview/main.ts#afterRender",
     "to": "ts:src/webview/main.ts#h34_offset_handover",
-    "line": 732
+    "line": 734
    },
    {
     "from": "ts:src/webview/main.ts#setSide",
     "to": "ts:src/webview/main.ts#h34_offset_handover",
-    "line": 858
+    "line": 860
    },
    {
     "from": "ts:src/webview/main.ts#afterRender",
     "to": "ts:src/webview/main.ts#h35_save_what_is_drawn",
-    "line": 739
+    "line": 741
    }
   ]
  },

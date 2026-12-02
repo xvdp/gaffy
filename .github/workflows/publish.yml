@@ -1,0 +1,28 @@
+# Publishes gaffy to the VS Code Marketplace with Trusted Publishing (OpenID Connect, no stored token).
+# Setup, once: marketplace.visualstudio.com/manage > publisher xvdp > Trusted Publishing > Create:
+#   Repository owner: xvdp, Repository: gaffy, Workflow: publish.yml, Environment: empty.
+# Run: GitHub > Actions > publish > Run workflow. Publishes the version in package.json of the chosen branch;
+# the Marketplace refuses a version already published.
+name: publish
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # OIDC token exchanged for a 15-minute Marketplace credential
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run package   # typecheck, test, build, gaffy-<version>.vsix
+      - run: npx vsce publish --oidc --packagePath "gaffy-$(node -p "require('./package.json').version").vsix"

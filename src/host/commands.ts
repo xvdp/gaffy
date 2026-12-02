@@ -141,7 +141,7 @@ export function registerCommands(ctx: vscode.ExtensionContext, editor: GaffyEdit
      * New view in `<workspace folder>/.baggy/gaffy/`: style.json `view` settings, then `over`. Without `gaffy.autoSave`: untitled,
      * bound to that path (Save writes, close discards). `fromEditor` + `gaffy.openDefinitions`: opens beside the editor.
      */
-    const createView = async (base: vscode.Uri, stem: string, doc: ViewDoc, over: Partial<Pick<ViewSpec, 'arrange' | 'depthUp' | 'depthDown'>> = {},
+    const createView = async (base: vscode.Uri, stem: string, doc: ViewDoc, over: Partial<Pick<ViewSpec, 'depthUp' | 'depthDown'>> = {},
         fromEditor = false) => {
         const folder = folderOf(base);
         const views = gaffyDir(folder);
@@ -153,16 +153,15 @@ export function registerCommands(ctx: vscode.ExtensionContext, editor: GaffyEdit
         // initial settings: style.json `view`
         const start = (await editor.styles.get(folder)).view;
         doc.view.depth = cfg().get<number>('depth') ?? 3;
-        doc.view.arrange = start.arrange;
+        // one layer at a time, the only mode: each seed opens its traversal side
+        doc.view.arrange = 'grow';
         if (start.traverse === 'both') doc.view.direction = 'both';
-        // one layer at a time: seed's first side; full: same sides to the configured depth
         doc.view.depthUp = doc.view.direction !== 'out' ? doc.view.depth : 0;
         doc.view.depthDown = doc.view.direction !== 'in' ? doc.view.depth : 0;
         Object.assign(doc.view, over);
         // Options values belong to the view from here on: style.json and settings are defaults for new views only
         localOptions(doc, await editor.styles.get(folder), vscode.workspace.getConfiguration('gaffy', folder));
-        if (doc.view.arrange === 'grow') doc.view.open = {};
-        else delete doc.view.open;
+        doc.view.open = {};
         doc.name = path.basename(uri.path, '.gaffy');
         let target = uri;
         if (!autoSaveOf(folder)) {
@@ -243,12 +242,12 @@ export function registerCommands(ctx: vscode.ExtensionContext, editor: GaffyEdit
         return { files, acc, seeds };
     };
 
-    // Show gaffy Tree (explorer): file functions, one level up and one down, all shown (full layout)
+    // Show gaffy Tree (explorer): file functions as seeds, each open one level up and one down
     reg('gaffy.graphFile', async (uri?: vscode.Uri, uris?: vscode.Uri[]) => {
         const { files, acc, seeds } = await fileSeeds(uri, uris);
         const doc = emptyDoc('', { seeds, direction: 'both', depth: 1 });
         doc.graph.nodes = acc;
-        await createView(files[0], path.basename(files[0].path).replace(/\.[^.]+$/, ''), doc, { arrange: 'auto', depthUp: 1, depthDown: 1 });
+        await createView(files[0], path.basename(files[0].path).replace(/\.[^.]+$/, ''), doc, { depthUp: 1, depthDown: 1 });
     });
 
     // Add to gaffy Tree (explorer): file functions joined to the active view, one level up and one down
@@ -377,9 +376,29 @@ export function registerCommands(ctx: vscode.ExtensionContext, editor: GaffyEdit
 
     // unsaved view: saved to its bound .baggy/gaffy/ path
     reg('gaffy.view.freeze', () => { const s = active(); return s.hold(!s.held); });
+    /**
+     * Save (.gaffy). Untitled view: text written to its path (`.baggy/gaffy/<name>.gaffy`), untitled tab closed, file
+     * opened in its column and kept live; VS Code's own save asks for a path for an untitled view restored at a reload.
+     */
     reg('gaffy.view.save', async () => {
         const s = active();
-        if (!(await vscode.workspace.save(s.document.uri))) throw new Error(`${s.name} was not saved`);
+        const doc = s.document;
+        if (doc.uri.scheme !== 'untitled') {
+            if (!(await vscode.workspace.save(doc.uri))) throw new Error(`${s.name} was not saved`);
+            return;
+        }
+        const target = vscode.Uri.file(doc.uri.path);
+        await noLinks(folderOf(doc.uri), target);
+        await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(target, '..'));
+        await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(doc.getText()));
+        const column = s.panel.viewColumn;
+        // untitled tab active, then closed without a prompt (its text is on disk)
+        s.panel.reveal(column, false);
+        const isUntitled = () => { const t = vscode.window.tabGroups.activeTabGroup.activeTab; return t?.input instanceof vscode.TabInputCustom && t.input.uri.toString() === doc.uri.toString(); };
+        for (let i = 0; i < 10 && !isUntitled(); i++) await new Promise((r) => setTimeout(r, 50));
+        if (isUntitled()) await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+        editor.keepLive(target);
+        await vscode.commands.executeCommand('vscode.openWith', target, GaffyEditor.viewType, { viewColumn: column });
     });
     // one command for the canvas menu (two entries, `✓ ...` when on: webview menus show no checkmark for `toggled`)
     // and Options > File > Autosave Graphs (`value`); VS Code Settings edit the same key

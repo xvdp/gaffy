@@ -471,18 +471,17 @@ function pathsOf(doc: ViewDoc, exclude: readonly PathTest[], external: boolean |
 }
 
 /**
- * Filter paths: between seeds turned on: one active pass, so the seeds and their connecting paths remain (one layer
- * at a time: every open side closed; full layout: call depths 0), earlier pins dropped; from then on the paths
- * stay drawn, sides and depths open as usual, and seeds added bring their paths only (host/editor.ts `addSeed`).
+ * Filter paths: between seeds turned on: one active pass, every open side closed and earlier pins dropped, so the
+ * seeds and their connecting paths remain; from then on the paths stay drawn, sides open as usual, and seeds added
+ * bring their paths only (host/editor.ts `addSeed`).
  */
 export function filterPaths(doc: ViewDoc): void {
     doc.view.between = true;
-    if (doc.view.arrange === 'grow') doc.view.open = Object.fromEntries(doc.view.seeds.map((s) => [s, 'none' as const]));
-    else { doc.view.depthUp = 0; doc.view.depthDown = 0; }
+    doc.view.open = Object.fromEntries(doc.view.seeds.map((s) => [s, 'none' as const]));
     delete doc.view.pinned;
 }
 
-/** Filter paths: between seeds turned off: the paths on screen stay (`pinned`), sides and depths as they are. */
+/** Filter paths: between seeds turned off: the paths on screen stay (`pinned`), sides as they are. */
 export function unfilterPaths(doc: ViewDoc, exclude: readonly PathTest[] = [], external: boolean | Outside = true): void {
     doc.view.pinned = [...new Set([...(doc.view.pinned ?? []), ...pathsOf(doc, exclude, external)])];
     delete doc.view.between;

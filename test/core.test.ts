@@ -776,18 +776,12 @@ describe('only paths between seeds', () => {
     const doc = (between: boolean) => fixtureDoc(edges, { seeds: [k('m:a'), k('m:c')], direction: 'both', arrange: 'auto', depthUp: 'all', depthDown: 'all', ...(between ? { between } : {}) });
     const names = (sc: Scene) => [...sc.vg.nodes.keys()].filter((x) => !x.startsWith('⋯')).map((x) => x.split('#').pop()).sort();
 
-    it('full layout, Filter paths: turned on, depths 0 leave the seeds and their paths; the depths open as usual', () => {
+    it('full layout (views written by scripts), Filter paths on: the call depths draw as usual, the paths besides', () => {
         expect(names(buildScene(doc(false), flat()))).toEqual(['a', 'b', 'c', 'd', 'e']);
-        // on without the active pass (a view created with it on): the call depths draw as usual
-        expect(names(buildScene(doc(true), flat()))).toEqual(['a', 'b', 'c', 'd', 'e']);
-        const d = doc(false);
-        filterPaths(d);
-        expect([d.view.between, d.view.depthUp, d.view.depthDown]).toEqual([true, 0, 0]);
-        const sc = buildScene(d, flat());
+        const sc = buildScene(doc(true), flat());
         invariants(sc);
-        expect(names(sc)).toEqual(['a', 'b', 'c']);
-        d.view.depthDown = 1;
-        expect(names(buildScene(d, flat()))).toEqual(['a', 'b', 'c', 'd']);
+        expect(names(sc)).toEqual(['a', 'b', 'c', 'd', 'e']);
+        expect([...sc.paths].map((x) => x.split('#').pop())).toEqual(['b']);
     });
 
     it('parseDoc keeps between: true only', () => {

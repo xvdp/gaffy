@@ -9,7 +9,7 @@ export type Curve = 'orthogonal' | 'rounded' | 'sigmoid' | 'spline';
 export type FrameLine = 'solid' | 'rounded' | 'dashed' | 'dotted' | 'double';
 
 export interface Style {
-    view: { arrange: 'grow' | 'auto'; traverse: 'command' | 'both' };
+    view: { traverse: 'command' | 'both' };
     font: { family: string; size: number; lineHeight: number };
     grid: { indent: number; laneGap: number; parentRule: ParentRule };
     edges: { mode: EdgeMode; glyphs: 'unicode' | 'ascii'; arrow: boolean; cross: string; width: number; curve: Curve; lead: number; tension: number };
@@ -20,7 +20,7 @@ export interface Style {
 }
 
 export const DEFAULT_STYLE: Style = {
-    view: { arrange: 'grow', traverse: 'command' },
+    view: { traverse: 'command' },
     font: { family: "'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace", size: 13, lineHeight: 1.25 },
     grid: { indent: 4, laneGap: 2, parentRule: 'joint' },
     edges: { mode: 'vector', glyphs: 'unicode', arrow: true, cross: '│', width: 1, curve: 'rounded', lead: 3, tension: 0.5 },
