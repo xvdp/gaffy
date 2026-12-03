@@ -1213,7 +1213,7 @@ function cardRender() {
             copy.push(rows.length > 1 ? `$$\n\\begin{array}{l}\n${rows.join(' \\\\\n')}\n\\end{array}\n$$` : `$$ ${rows[0] ?? ''} $$`);
             if (lean.en) copy.push(lean.en);
         } else {
-            if (math) el.append('div').attr('class', 'mathnote').text(lean.pending ? 'mathematics: computing (Lean, about 10 s); as written:'
+            if (math) el.append('div').attr('class', 'mathnote').text(lean.pending ? 'mathematics: computing (Lean ~10s); as written:'
                 : 'mathematics: not read yet (Lean worker, status bar; setting gaffy.leanKernel); as written:');
             // Lean: lines as written, no signature layout
             const sig = el.append('div').attr('class', 'sig lean');
@@ -1957,8 +1957,8 @@ function toolbar() {
     const fl = folders();
     const sections: Section[] = [
         { caption: 'Paths', items: [
-            { label: 'Filter paths: between seeds', check: true,
-                title: 'Draw call paths between seeds. Turning on clears functions off those paths once; while on, an added seed brings its paths only. Off keeps the paths.',
+            { label: 'Filter to paths between seeds', check: true,
+                title: 'Draw call paths between seeds, and on first check filter out other calls.',
                 on: !!v.between, act: toggleBetween },
         ] },
         // Lean views: which uses the lines draw (host/lean.ts); how the hover shows a statement
@@ -1966,25 +1966,25 @@ function toolbar() {
             { label: 'Source references', title: LEAN_USES.source, on: v.lean !== 'checked', act: () => commit((x) => { delete x.view.lean; }) },
             { label: 'Kernel terms', title: LEAN_USES.kernel, on: v.lean === 'checked', act: () => commit((x) => { x.view.lean = 'checked'; }) },
         ] } as Section, { caption: 'Lean hover', radio: true, items: [
-            { label: 'Mathematics (LaTeX)', title: 'the statement the kernel checked, printed as mathematics (fractions, sums, integrals; implicit arguments left out), with an English reading; Lean worker',
+            { label: 'Heders as LaTeX', title: 'Translate statements to LaTeX and English w/ Lean worker',
                 on: v.leanMath !== 'lean', act: () => commit((x) => { delete x.view.leanMath; }) },
-            { label: 'Lean (as written)', title: 'the statement as written in the source', on: v.leanMath === 'lean', act: () => commit((x) => { x.view.leanMath = 'lean'; }) },
+            { label: 'Lean headers', title: 'the statement as written in the source', on: v.leanMath === 'lean', act: () => commit((x) => { x.view.leanMath = 'lean'; }) },
         ] } as Section, { caption: 'Lean types', radio: true, items: [
-            { label: 'Symbols after names (ℂ, ℕ, Re)', title: 'types (structures, inductive types, type-valued definitions) and data fields of structures (Re, Im, .d) leave the graph; each declaration lists those it uses after its name; click a symbol: its declaration',
+            { label: 'Types as Symbols (ℂ, ℕ, Re)', title: 'Compress structures, inductive types, type-valued defs and structure data fields (Re, Im, .d) instead of nodes',
                 on: v.leanTypes !== 'nodes', act: () => commit((x) => { delete x.view.leanTypes; }) },
             { label: 'Nodes', title: 'types and fields drawn as vertices, with the lines of the declarations that use them', on: v.leanTypes === 'nodes', act: () => commit((x) => { x.view.leanTypes = 'nodes'; }) },
         ] } as Section] : []),
         { caption: 'Grouping', items: [
-            { label: 'by Namespace', title: 'groups per package and folder (b); right click a group or function to group or ungroup one', on: boxes,
+            { label: 'by Namespace', title: 'groups per package and folder. Can be ungrouped individually', on: boxes,
                 act: () => commit((x) => { x.view.boxes = !boxes; }) },
-            { label: 'Tight', title: 'namespace frames hug their content: functions moved right or down pull the frame edges along', on: v.tight ?? style!.boxes.tight,
+            { label: 'Tight', title: 'tight namespace blocks', on: v.tight ?? style!.boxes.tight,
                 act: () => commit((x) => { x.view.tight = !(v.tight ?? style!.boxes.tight); }) },
             ...(v.group.length || v.ungroup.length ? [{ label: `Reset grouping (${v.group.length + v.ungroup.length})`, title: 'drop per-group group and ungroup choices',
                 act: () => commit((x) => { for (const c of [...x.view.group, ...x.view.ungroup]) dropMovesWithin(x, c); x.view.group = []; x.view.ungroup = []; }) }] : []),
         ] },
         { caption: 'Parenting', radio: true, items: (['dfs', 'nearest', 'joint'] as const).map((m) => ({
             label: m === 'dfs' ? 'First caller found' : m === 'nearest' ? 'Nearest caller above' : 'Left merge incoming calls',
-            title: m === 'joint' ? 'no caller privileged: a caller right above shares the branch (├───┴─>), several callers join one trunk entering from the left (┌──┘ └─>)'
+            title: m === 'joint' ? 'no privileged caller: shares branch with previous callers (├───┴─>), enter from left (┌──┘ └─>)'
                 : 'which caller a shared function hangs under', on: rule === m,
             act: () => commit((x) => { x.view.parentRule = m; }) })) },
         { caption: 'Edge Style', radio: true, items: (['glyph', 'vector'] as const).map((m) => ({
@@ -1995,28 +1995,28 @@ function toolbar() {
         })) } as Section] : []),
         // mirrors the canvas context menu: entries, names, order (package.json, group 3_arrange); then layout debugging
         { caption: 'Arrange', items: [
-            { label: 'Reset Layout', title: 'drop every move, lock, sibling order and straightened call; what the graph shows stays', act: () => runCmd('resetLayout') },
+            { label: 'Reset Layout', title: 'resets reordering, keeps nodes', act: () => runCmd('resetLayout') },
             { label: selected.size ? `Re-arrange selected (${selected.size})` : `Re-arrange (${Object.keys(v.offset).length})`,
                 title: 'the selected functions back to their computed place (moves and locks dropped), or every unlocked move (a)',
                 act: () => runCmd(selected.size ? 'rearrangeSelection' : 'rearrange') },
-            { label: `Unlock all (${Object.keys(v.lock).length})`, title: 'unlock every locked function and group', act: () => runCmd('unlockAll') },
-            { label: `Expand collapsed (${v.collapsed.length})`, title: 'expand every collapsed container', act: () => runCmd('expandAll') },
+            { label: `Unlock all (${Object.keys(v.lock).length})`, title: 'unlock all', act: () => runCmd('unlockAll') },
+            { label: `Expand collapsed (${v.collapsed.length})`, title: 'expand collapsed containers', act: () => runCmd('expandAll') },
             { label: 'Layout debug', on: settings.debugLayout,
-                title: 'gaffy.debugLayout: right click a function or group > Layout: explain position lists the decisions that placed it; flagged decisions underlined; the panel below the graph holds the rules and the logs',
+                title: 'gaffy.debugLayout: RMB on function or group > Layout: explain ordering',
                 act: () => api.postMessage({ type: 'setting', key: 'debugLayout', value: !settings.debugLayout }) },
             ...(settings.debugLayout ? [
                 { label: `Rules... (${rulesOff().size} off)`, sub: true, on: dbg.open && dbg.tab === 'rules',
-                    title: 'every layout rule: switch, alternative, parameters, explanation and code; saved with the graph', act: () => dbg.toggle('rules') },
+                    title: 'selective toggle of layout rules', act: () => dbg.toggle('rules') },
                 { label: `Actions log (${decisions.filter((d) => d.flag).length} flagged)`, sub: true, on: dbg.open && dbg.tab === 'actions',
-                    title: 'running log: each change, what moved where, the rules that placed it, code links', act: () => dbg.toggle('actions') },
+                    title: 'layout change log with, code links', act: () => dbg.toggle('actions') },
                 { label: `Calls log (${scene?.grid.routes.filter((r) => r.received).length ?? 0} crossed)`, sub: true, on: dbg.open && dbg.tab === 'calls',
-                    title: 'each call: how its line is drawn (branch, trunk, path search), search order, arrival, cost, crossings paid and received, search-again rounds', act: () => dbg.toggle('calls') },
+                    title: 'edge line heuristics', act: () => dbg.toggle('calls') },
             ] : []),
         ] },
         { caption: 'Folders', items: [
-            { label: 'Include external code', title: 'this view: installed packages, system headers, build output (new views: gaffy.includeExternal); turning it on asks the language server again',
+            { label: 'Include external code', title: 'default set in setings gaffy.includeExternal)',
                 on: outside().external, act: () => commit((x) => { x.view.external = !outside().external; }) },
-            { label: 'Include standard library', title: 'this view: with external code, also the builtins and standard library of each language (Python builtins, Rust std, C++ std, TypeScript lib; new views: gaffy.includeStandardLibrary); drawn without the language server',
+            { label: 'Include standard library', title: 'standard libraries: (Python builtins, Rust std, C++ std, TypeScript lib, Lean Core, etc.). vscode settings -> gaffy.includeStandardLibrary',
                 on: outside().standard, act: () => commit((x) => { x.view.stdlib = !outside().standard; }) },
             ...fl.map((f) => ({
             label: f.label, title: `${f.path}: ${f.excluded ? 'excluded, click to include' : 'included, click to exclude'}`, on: !f.excluded,
@@ -2034,20 +2034,20 @@ function toolbar() {
         { caption: 'File', items: [
             ...(settings.autoSave ? [] : [{ label: 'Save (.gaffy)', title: 'save this graph (.baggy/gaffy/)', act: () => api.postMessage({ type: 'save' }) }]),
             { label: 'Frozen', on: settings.held, title: settings.held
-                ? 'opened frozen: no language-server updates, settled moves not written; click to unfreeze (Ctrl+Z freezes again)'
-                : 'freeze: no language-server updates, settled moves not written (Ctrl+Z unfreezes)',
+                ? 'opened frozen. Unfreeze updates language-servers.'
+                : 'freeze: no language-server updates.',
             act: () => api.postMessage({ type: 'hold', on: !settings.held }) },
-            { label: 'Autosave Graphs', title: 'gaffy.autoSave (workspace setting, same as the canvas menu entry): new graphs are written to .baggy/gaffy/ and every graph is saved after each change; off: a new graph opens unsaved, Save (.gaffy) keeps it',
+            { label: 'Autosave Graphs', title: 'gaffy.autoSave, write new graphs to .baggy/gaffy/ ',
                 on: settings.autoSave, act: () => api.postMessage({ type: 'setting', key: 'autoSave', value: !settings.autoSave }) },
-            { label: 'Save as Text (.txt, .md)', title: '.baggy/gaffy/<symbol>_<commit>.md and .txt, then _2, _3 (x)', act: () => api.postMessage({ type: 'export' }) },
+            { label: 'Save as Text (.txt, .md)', title: '.baggy/gaffy/<symbol>_<commit><increment>.md and .txt,', act: () => api.postMessage({ type: 'export' }) },
             { label: 'Export links: git web', on: settings.exportWebLinks, sub: true,
-                title: 'gaffy.exportWebLinks (workspace): .md export links to the git remote (origin) at the current commit, valid once pushed; off: links relative to .baggy/gaffy/',
+                title: 'gaffy.exportWebLinks (workspace): .md export links to git remote and commit. When off relative links',
                 act: () => api.postMessage({ type: 'setting', key: 'exportWebLinks', value: !settings.exportWebLinks }) },
             { label: 'Refresh Language Server', disabled: settings.held, title: settings.held ? 'frozen: unfreeze first' : v.arrange === 'grow'
-                ? 'calls of the functions on screen from the language server; the others when a side opens onto them. Unanswered functions keep their calls (r)'
-                : 'calls of the functions on screen from the language server, then the levels within the call depths. Unanswered functions keep their calls (r)',
+                ? 'calls on screen from language server. Offscreen update interactively.'
+                : 'calls from language server, offscreen calls update async after on screen.\.',
             act: () => api.postMessage({ type: 'refresh' }) },
-            { label: 'Edit style.json', title: '.baggy/gaffy/style.json: defaults for new views (edge style, curve, grouping), colors, font, spacing', act: () => api.postMessage({ type: 'editStyle' }) },
+            { label: 'Edit style.json', title: '.baggy/gaffy/style.json: style defaults for new views', act: () => api.postMessage({ type: 'editStyle' }) },
             { label: 'Settings', title: 'VS Code Settings, filtered to gaffy', act: () => api.postMessage({ type: 'openSettings' }) },
         ] },
     ];

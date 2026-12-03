@@ -1,8 +1,9 @@
 {
   "name": "gaffy",
+  "icon": "media/gaficon.png",
   "displayName": "gaffy",
-  "description": "Persistent, manipulable call graphs on a character grid, rendered with D3",
-  "version": "0.1.7",
+  "description": "Call graphs. Interactive, persistent, cross-language on compact character grid.",
+  "version": "0.2.0",
   "publisher": "xvdp",
   "license": "Apache-2.0",
   "repository": {

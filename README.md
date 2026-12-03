@@ -13,7 +13,7 @@ Supports `Python`, `TypeScript`, `JavaScript`, `Java`, `Rust`, `C`,`C++`, `CUDA`
 
 **Unpublished as vscode extension because MS appears to think that I am not human.**
 
-*Perhaps I need an ai assisstant to pass the stupid human, check. The quips aint no joke.*
+*Perhaps I need an ai assisstant to pass the stupid human, check. The quip is no joke.*
 
 ## Install from Source
 requires node >= 22.12, npm >=7.
@@ -50,7 +50,7 @@ Symbols:
 gaffy context interactions: RMB over canvas 
     > `Save (.gaffy)`       Saves json file to .baggy/gaffy/`
     > `Autosave`            Default off. Also accessible in vscode `gaffy.autoSave`.
-    > `Save as Text (.txt, .md)`  Saves to file  Optionally links to git repo. eg. below
+    > `Save as Text (.txt, .md)`  Saves to file  Optionally links to git repo. eg. running example from https://github.com/Anttwo/MILo 
     ...
     Other interactions should be mostly intuitive: function grouping, edge styles, dragging etc. 
 ```
@@ -147,8 +147,8 @@ The example is from  https://github.com/lsernau/grh-lean/.
 
 Open ended graphs tangle; instead of using spring models I relied in heuristics, but these also do. Tired of tangling with tangling I added a debug mode to allow individual heuristics rules to be turned off, and built scripts that link changes in heuristics and ordering to info docs. The real solution would be smarter optimization but that's for another day.
 
-<p align="left">
-  <img src="./images/gaffy_gaf.png" alt="Editor right click on a function: gaffy> Call Hierarchy (up)" width="100%" align="middle">
+<p align="center">
+  <img src="./images/gaffy_gaf.png" alt="Editor right click on a function: gaffy> Call Hierarchy (up)" width="90%" align="middle">
 </p> 
 
 ## Scripting 

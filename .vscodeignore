@@ -25,7 +25,6 @@ dist/ffprofile/**
 **/..*
 **/..*/**
 
-
 dist/heuristics.cjs
 dist/ordering.cjs
 dist/examples.cjs
@@ -34,4 +33,3 @@ dist/providers.cjs
 dist/metrics.cjs
 
 refs.bib
-plan.md
